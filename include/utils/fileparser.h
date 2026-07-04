@@ -5,12 +5,13 @@
 #include "utils.h"
 
 #include <fstream>
+#include <span>
 #include <utility>
 #include <variant>
 
 
 
-#define FILE_SCHEMA_ENTRY_RESOLVER(identifier, name, type, value) {name, LineEntry::Type::type, value}
+#define FILE_SCHEMA_ENTRY_RESOLVER(identifier, name, type, value) {name, Minecraft::Utils::LineEntry::Type::type, value}
 
 
 #define FILE_SCHEMA_ENTRY_ERASER(identifier, name, type, value) identifier
@@ -54,13 +55,13 @@ inline bool ParseValue(std::string_view value, LineEntry::Type type, std::varian
 
 class FileParser {
 
-    using FileSchema = LineEntry[];
+    using FileSchema = std::span<LineEntry>;
 
     FileParser() = delete;
     FileParser(FileParser&) = delete;
 
 public:
-    static std::string SchemaToString(const FileSchema& schema, int schemaSize) {
+    static std::string SchemaToString(const FileSchema schema, int schemaSize) {
         std::string text;
 
         text.reserve(schemaSize*20);
@@ -82,7 +83,7 @@ public:
         return text;
     }
 
-    static StatusCode Process(std::ifstream& stream, FileSchema& schema, int schemaSize) {
+    static StatusCode Process(std::ifstream& stream, FileSchema schema, int schemaSize) {
     
         std::string line;
         int count = 0;

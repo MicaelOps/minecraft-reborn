@@ -1,49 +1,37 @@
 #include "minecraft.h"
+
 #include "utils/fileparser.h"
 
 #include "schemas/fileschemas.h"
 
-#include <fstream>
+
 
 namespace Minecraft {
 
 MinecraftCore* instance;
 
-
-StatusCode LoadBasicConfig() {
-
-    using namespace Utils;
-
-    std::ifstream configFile("settings.config", std::ios_base::in);
-     
-    LogMessage(LOG_TYPE_INFO, "Loading settings.config...");
-   
-    if(!configFile) {
-            
-        LogMessage(LOG_TYPE_WARNING, "Settings file not found! Creating new one...");
-            
-        // create file
-        std::ofstream outputFile("settings.config");
-
-        auto configData = FileParser::SchemaToString(schema, MAIN_SCHEMA_COUNT);
-        outputFile.write(configData.data(), configData.size());
-        outputFile.close();
-
-        LogMessage(LOG_TYPE_INFO, "Default settings have been written. Please change them as appropriate. For more information, visit the github page ");
-        return STATUS_CODE_FAILURE;
-    }
-
-    RETURN_IF_MESSAGE(FileParser::Process(configFile, schema, MAIN_SCHEMA_COUNT), "Unable to process Config File");
-    return STATUS_CODE_SUCCESS;
-}
+// Setup the main settings enum
+FILE_SCHEMA_ENTRY_IDENTIFIER_SETUP(MAIN_SETTINGS_FILE_SCHEMA(FILE_SCHEMA_ENTRY_ERASER), MAIN)
 
 StatusCode MinecraftCore::run() {
 
     instance = this;
-    
-    Utils::LineEntry entries[]
-    RETURN_IF_MESSAGE(LoadBasicConfig(), message)
+
+    Utils::LogMessage(Utils::LOG_TYPE_INFO, std::format("Hostname is {}", GetSettings().hostname));
+
     return STATUS_CODE_SUCCESS;
+}
+
+
+MinecraftCore::CoreSettings::CoreSettings() : Settings("settings.config") {
+    Utils::LineEntry entries[] = {MAIN_SETTINGS_FILE_SCHEMA(FILE_SCHEMA_ENTRY_RESOLVER)};
+
+    THROW_IF_MESSAGE(Load(entries, MAIN_SCHEMA_COUNT), "Unable to main settings");
+
+    hostname = std::get<std::string>(entries[SETTINGS_HOSTNAME].value);
+    servername = std::get<std::string>(entries[SETTINGS_SERVER_NAME].value);
+    motd = std::get<std::string>(entries[SETTINGS_SERVER_MOTD].value);
+    port = std::get<int>(entries[SETTINGS_NETWORK_PORT].value);
 }
 
 }

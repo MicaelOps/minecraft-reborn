@@ -7,16 +7,19 @@
 
 
 #define RETURN_IF(method)     \
-    if((method)) return true;
+    if((method) != Minecraft::STATUS_CODE_SUCCESS) return Minecraft::STATUS_CODE_FAILURE;
 
-#define RETURN_IF_MESSAGE(method, message)      \
-    if((method)) {                              \
-        LogMessage(LOG_TYPE_ERROR, message);    \
-        return STATUS_CODE_FAILURE;             \
+#define RETURN_IF_MESSAGE(method, message)                          \
+    if((method) != Minecraft::STATUS_CODE_SUCCESS) {                \
+        LogMessage(Minecraft::Utils::LOG_TYPE_ERROR, message);      \
+        return Minecraft::STATUS_CODE_FAILURE;                      \
     }                       
 
-
-
+#define THROW_IF_MESSAGE(method, message)                           \
+    if((method) != Minecraft::STATUS_CODE_SUCCESS) {                \
+        LogMessage(Minecraft::Utils::LOG_TYPE_ERROR, message);      \
+        throw std::exception();                                     \
+    }    
 
 namespace Minecraft {
 namespace Utils {
