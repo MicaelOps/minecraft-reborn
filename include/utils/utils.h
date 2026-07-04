@@ -12,7 +12,7 @@
 #define RETURN_IF_MESSAGE(method, message)      \
     if((method)) {                              \
         LogMessage(LOG_TYPE_ERROR, message);    \
-        return true;                            \
+        return STATUS_CODE_FAILURE;             \
     }                       
 
 
@@ -50,7 +50,10 @@ inline void LogMessage(const LogLevel& level, std::string_view text) {
     std::cout << logLabels[level]  << " " << text << "\n";
 }
 
-
+template<typename ...Args>
+inline void LogMessage(const LogLevel& level, std::string_view text, Args... args){
+    LogMessage(level, std::format(text, args...));
+}
 
 }
 }

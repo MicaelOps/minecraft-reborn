@@ -1,11 +1,14 @@
 #ifndef FILE_PARSER_H
 #define FILE_PARSER_H
 
+#include "statuscode.h"
+#include "utils.h"
+
 #include <fstream>
 #include <utility>
 #include <variant>
 
-#include "utils.hpp"
+
 
 #define FILE_SCHEMA_ENTRY_RESOLVER(identifier, name, type, value) {name, LineEntry::Type::type, value}
 
@@ -79,7 +82,7 @@ public:
         return text;
     }
 
-    static bool Process(std::ifstream& stream, FileSchema& schema, int schemaSize) {
+    static StatusCode Process(std::ifstream& stream, FileSchema& schema, int schemaSize) {
     
         std::string line;
         int count = 0;
@@ -105,7 +108,7 @@ public:
         // Checking if we parsed all the lines we expected
         RETURN_IF_MESSAGE(count!=schemaSize, "Unable to parse all values");
 
-        return false; // function did not fail
+        return STATUS_CODE_SUCCESS; // function did not fail
     }
 };
 }
