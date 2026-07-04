@@ -4,6 +4,12 @@ Tired of java? How about some c++!
 
 My delusional goal is for this project to be a higly performant minecraft server application for linux and c++ enjoyers.
 
+04/07/26
+- Task management is struggling. Want to do so much with so little time. Have to improve my organisation skills.
+- Organised my project a little bit more, developing the code in a shared lib mode manner. 
+- Trying to implement the liburing as my network api but reading it makes me tired
+- Your first software engineering job really influences how you program.
+
 21/06/26
 - Did the macro magic. Well, not really magic, but the first time I saw it, it looked like magic. Almost on par with template sorcery
 
