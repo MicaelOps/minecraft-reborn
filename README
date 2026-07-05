@@ -4,6 +4,15 @@ Tired of java? How about some c++!
 
 My delusional goal is for this project to be a higly performant minecraft server application for linux and c++ enjoyers.
 
+05/07/26
+- Most of my programming time will be on the weekends it seems.
+- I am currently brainstorming a way to make this project very flexible towards minecraft protocols.
+- I am trying to introduce a concept called 'layer' to be put on top of the network code.
+- This is supposed to be a templated method that people can choose the minecraft versions they want their servers to run on.
+- Like Packet<LAYER_V1_7_10> or PacketHandshake<LAYER_V1_7_10>. or have a NetworkTraits class. 
+- I will be reading the C++ templates book because i have some concerns over the binary file getting too big.
+- So much reading too do...
+
 04/07/26
 - Task management is struggling. Want to do so much with so little time. Have to improve my organisation skills.
 - Organised my project a little bit more, developing the code in a shared lib mode manner. 
