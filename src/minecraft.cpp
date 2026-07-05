@@ -16,14 +16,13 @@ FILE_SCHEMA_ENTRY_IDENTIFIER_SETUP(MAIN_SETTINGS_FILE_SCHEMA(FILE_SCHEMA_ENTRY_E
 StatusCode MinecraftCore::run() {
 
     instance = this;
-
-    Utils::LogMessage(Utils::LOG_TYPE_INFO, std::format("Hostname is {}", GetSettings().hostname));
+    
 
     return STATUS_CODE_SUCCESS;
 }
 
 
-MinecraftCore::CoreSettings::CoreSettings() : Settings("settings.config") {
+MinecraftCore::CoreSettings::CoreSettings() : Minecraft::Settings("settings.config") {
     Utils::LineEntry entries[] = {MAIN_SETTINGS_FILE_SCHEMA(FILE_SCHEMA_ENTRY_RESOLVER)};
 
     THROW_IF_MESSAGE(Load(entries, MAIN_SCHEMA_COUNT), "Unable to main settings");

@@ -13,7 +13,7 @@ class Settings {
 
 public:
 
-    explicit Settings(std::string_view fileName);
+    explicit Settings(const std::string_view fileName);
 
     Settings()=delete;
     Settings(Settings&) = delete;
