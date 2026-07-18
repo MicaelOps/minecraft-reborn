@@ -1,10 +1,9 @@
 #ifndef NETWORK_H
 #define NETWORK_H
 
-#include "network/server_connection.h"
 #include "utils/statuscode.h"
 
-#include <string_view>
+#include <thread>
 
 namespace Minecraft {
 
@@ -12,15 +11,27 @@ class NetworkManager {
 
 public:
 
-    explicit NetworkManager(std::string_view hostname, int port);
+    struct Settings {
+        std::string_view name;
+        uint8_t port, poolsize;
+    };
+
+
+    class NetworkException : public std::exception {
+
+        NetworkException(std::string_view message);
+    };
+
+    NetworkManager(Settings settings);
 
     StatusCode SendPacket();
 
     StatusCode CloseConnection();
 
 private:
+    StatusCode Start(Settings& settings);
 
-    Server server;
+    std::jthread worker;
 };
 
 }

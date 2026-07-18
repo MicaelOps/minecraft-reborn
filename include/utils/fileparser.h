@@ -92,6 +92,9 @@ public:
 
             const std::string_view lineView(line);
 
+            if(line.starts_with('#'))
+                continue;
+            
             const auto index = lineView.find_first_of('=');
 
             RETURN_IF_MESSAGE(index == std::string::npos, std::format("Unable to parse line: {}", lineView));

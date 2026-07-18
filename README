@@ -10,7 +10,7 @@ My delusional goal is for this project to be a higly performant minecraft server
 - I am trying to introduce a concept called 'layer' to be put on top of the network code.
 - This is supposed to be a templated method that people can choose the minecraft versions they want their servers to run on.
 - Like Packet<LAYER_V1_7_10> or PacketHandshake<LAYER_V1_7_10>. or have a NetworkTraits class. 
-- I will be reading the C++ templates book because i have some concerns over the binary file getting too big.
+- I will be reading the C++ templates book because i have some concerns over the binary file getting too big and how variadic parameters work.
 - So much reading too do...
 
 04/07/26

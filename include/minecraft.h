@@ -21,22 +21,19 @@ public:
         std::string servername;
         std::string motd;
         uint8_t port;
+        uint8_t poolsize;
         
         CoreSettings();
     };
     
     MinecraftCore();
 
-    StatusCode run();
-
     NetworkManager& GetNetworkManager();
     CoreSettings& GetSettings();
 
 private:
-
     CoreSettings settings;
     NetworkManager networkManager;
-
 };
 
 extern MinecraftCore* instance;

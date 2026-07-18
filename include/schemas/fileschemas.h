@@ -3,8 +3,9 @@
 
 
 #define MAIN_SETTINGS_FILE_SCHEMA(entry)                                                    \
-    entry(SETTINGS_HOSTNAME, "hostname", TEXT, "localhost"),                                \
+    entry(SETTINGS_NETWORK_HOSTNAME, "hostname", TEXT, "localhost"),                        \
     entry(SETTINGS_NETWORK_PORT, "port", NUMBER, 25565),                                    \
+    entry(SETTINGS_NETWORK_POOLSIZE, "poolsize", NUMBER, 30),                               \
     entry(SETTINGS_SERVER_NAME, "name", TEXT, "Default Name"),                              \
     entry(SETTINGS_SERVER_MOTD, "motd", TEXT, "This server is ready for HIGH loads")
 
