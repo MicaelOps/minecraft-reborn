@@ -7,6 +7,7 @@ namespace Minecraft {
 
 #define STATUS_CODE_LIST(d)                         \
     d(STATUS_CODE_SUCCESS)                          \
+    d(STATUS_CODE_NOT_FOUND)                        \
     d(STATUS_CODE_FAILURE)                          
 
 #define DEFINE_STATUS_CODE(entry)   entry,

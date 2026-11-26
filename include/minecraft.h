@@ -1,52 +1,52 @@
 #ifndef MINECRAFT_H
 #define MINECRAFT_H
 
-#include "utils/statuscode.h"
-
 #include "network/network.h"
 
-#include "settings.h"
+#include "file_settings.h"
 
 #define APPLICATION_VERSION 0.1
 
 namespace Minecraft {
 
-class MinecraftCore {
+struct CoreSettings : public Settings { 
+public:
+    std::string hostname;
+    std::string servername;
+    std::string motd;
+    uint8_t port;
+    uint8_t poolsize;
+        
+    CoreSettings();
+};
 
+template<typename Version>
+class MinecraftCore {
 public:
 
-    class CoreSettings : public Settings{ 
-    public:
-        std::string hostname;
-        std::string servername;
-        std::string motd;
-        uint8_t port;
-        uint8_t poolsize;
-        
-        CoreSettings();
-    };
-    
     MinecraftCore();
 
-    NetworkManager& GetNetworkManager();
+    Network::NetworkManager<Version>& GetNetworkManager();
     CoreSettings& GetSettings();
 
 private:
     CoreSettings settings;
-    NetworkManager networkManager;
+    Network::NetworkManager<Version> networkManager;
 };
 
-extern MinecraftCore* instance;
-
-inline MinecraftCore* GetCore() {
-    return instance;
+template<typename Version>
+inline MinecraftCore<Version>::MinecraftCore()
+{
+    networkManager.Start({settings.hostname, settings.port, 10});
 }
 
-inline MinecraftCore::CoreSettings& MinecraftCore::GetSettings() {
+template<typename Version>
+inline CoreSettings& MinecraftCore<Version>::GetSettings() {
     return settings;
 }
 
-inline NetworkManager& MinecraftCore::GetNetworkManager() {
+template<typename Version>
+inline Network::NetworkManager<Version>& MinecraftCore<Version>::GetNetworkManager() {
     return networkManager;
 }
 
