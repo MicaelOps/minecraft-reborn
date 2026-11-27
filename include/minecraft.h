@@ -14,8 +14,8 @@ public:
     std::string hostname;
     std::string servername;
     std::string motd;
-    uint8_t port;
-    uint8_t poolsize;
+    int port;
+    int poolsize;
         
     CoreSettings();
 };
@@ -24,7 +24,7 @@ template<typename Version>
 class MinecraftCore {
 public:
 
-    MinecraftCore();
+    explicit MinecraftCore();
 
     Network::NetworkManager<Version>& GetNetworkManager();
     CoreSettings& GetSettings();
@@ -35,9 +35,8 @@ private:
 };
 
 template<typename Version>
-inline MinecraftCore<Version>::MinecraftCore()
+inline MinecraftCore<Version>::MinecraftCore() : networkManager({settings.hostname, settings.port, 10})
 {
-    networkManager.Start({settings.hostname, settings.port, 10});
 }
 
 template<typename Version>

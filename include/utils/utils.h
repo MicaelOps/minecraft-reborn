@@ -1,10 +1,16 @@
 #ifndef UTILS_H
 #define UTILS_H
 
+#include <format>
 #include <string_view>
 #include <iostream>
 #include <chrono>
 
+#ifdef DEBUG
+    #define DEBUG_ONLY(method) method
+#else
+    #define DEBUG_ONLY(method)
+#endif
 
 #define RETURN_IF(method)     \
     if((method) != Minecraft::STATUS_CODE_SUCCESS) return Minecraft::STATUS_CODE_FAILURE;
@@ -24,7 +30,7 @@
 namespace Minecraft {
 namespace Utils {
 
-enum LogLevel {
+enum LogLevel : uint8_t {
     LOG_TYPE_WARNING,
     LOG_TYPE_INFO,
     LOG_TYPE_ERROR
@@ -55,9 +61,10 @@ inline void LogMessage(const LogLevel& level, std::string_view text) {
 
 template<typename ...Args>
 inline void LogMessage(const LogLevel& level, std::string_view text, Args... args){
-    LogMessage(level, std::format(text, args...));
+    LogMessage(level, std::vformat(text, std::make_format_args(args...)));
 }
 
 }
+
 }
 #endif

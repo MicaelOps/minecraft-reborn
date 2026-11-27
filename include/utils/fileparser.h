@@ -26,9 +26,9 @@ namespace Utils {
 struct LineEntry {
 
     enum Type {
-
         TEXT, NUMBER
     };  
+
     std::string_view name;
     Type type;
     std::variant<std::string, int> value; // also default value        
@@ -41,7 +41,7 @@ inline bool ParseValue(std::string_view value, LineEntry::Type type, std::varian
     switch (type) {
         case LineEntry::NUMBER:
             std::from_chars(value.begin(), value.end(), integerValue);
-            entry = integerValue;        
+            entry = integerValue;       
             return false;
         case LineEntry::TEXT:
             std::get<std::string>(entry).assign(value);

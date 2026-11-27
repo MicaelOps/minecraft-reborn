@@ -13,13 +13,13 @@ class MemoryPool {
 
     static_assert((N & (N - 1)) == 0);
     std::array<T, N> buf_{};
-    std::size_t head_ = 0, tail_ = 0; 
+    std::size_t head_ = 0, tail_ = N; 
 
 public:
 
     bool returnContext(T* v) {
         if (tail_ - head_ == N) return false;
-        buf_[tail_++ & (N - 1)] = v;
+        buf_[tail_++ & (N - 1)] = *v;
         return true;
     }
 
