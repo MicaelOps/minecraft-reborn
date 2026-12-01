@@ -16,40 +16,27 @@ namespace Minecraft {
 
 namespace Network {
 
-
-void PrepareNextReceive(io_uring* ring, int sockfd, ConnectionContext* context, bool setTag) {
-
-    if(setTag)
+StatusCode NetworkCore::SendReceive(ConnectionContext* context, bool setTag) {
+    if (setTag)
         context->tag = RECEIVE_TAG;
 
-    DEBUG_ONLY(std::cout << "\n Sending a receive with tag: " << static_cast<int>(context->tag) << " expectedPacket: " << static_cast<int>(context->expectedPacket) << " fd: " << context->fd <<"\n");
-    io_uring_sqe *sqe = io_uring_get_sqe(ring);
-    io_uring_prep_read(sqe, sockfd, context->data, context->size, 0);
+    DEBUG_ONLY(LogMessage(LOG_TYPE_INFO,  "Sending a receive with tag: {} expectedPacket: {} fd: {}",static_cast<int>(context->tag) , static_cast<int>(context->expectedPacket), context->fd));
+    io_uring_sqe *sqe = io_uring_get_sqe(m_ring);
+    io_uring_prep_read(sqe, context->fd, context->data, context->size, 0);
     io_uring_sqe_set_data(sqe, context);
-    io_uring_submit(ring);
+    return io_uring_submit(m_ring) >= 0 ? STATUS_CODE_SUCCESS : STATUS_CODE_FAILURE;
 }
 
-StatusCode NetworkCore::SendPacket(PacketEncoder& encoder, int socketfd, bool setTag) {
-    ConnectionContext* context;
-    
-    // TODO: Allow custom size context.
-    RETURN_IF_MESSAGE(m_pool.AcquireContext(context), "Unable to acquire Send context.");
-
-    return SendPacket(encoder, context, socketfd, setTag);
-}
-
-StatusCode NetworkCore::SendPacket(PacketEncoder& encoder, ConnectionContext* context, int socketfd, bool setTag) {
-    if(setTag)
+StatusCode NetworkCore::SendPacket(PacketEncoder& encoder, ConnectionContext* context, bool setTag) {
+    if (setTag)
         context->tag = SEND_TAG;
 
-    context->fd = socketfd;
-
     io_uring_sqe *sqe = io_uring_get_sqe(m_ring);
-    io_uring_prep_send(sqe, socketfd, encoder.GetData(), encoder.GetSize(), MSG_NOSIGNAL);
+    io_uring_prep_send(sqe,  context->fd, encoder.GetData(), encoder.GetSize(), MSG_NOSIGNAL);
     io_uring_sqe_set_data(sqe, context);
 
-    std::cout << "sent a packet  size" << encoder.GetSize();
-    return io_uring_submit(m_ring) == 1 ? STATUS_CODE_SUCCESS : STATUS_CODE_FAILURE;
+    DEBUG_ONLY(LogMessage(LOG_TYPE_INFO,  "sent a packet size {}", encoder.GetSize()));
+    return io_uring_submit(m_ring) >= 0 ? STATUS_CODE_SUCCESS : STATUS_CODE_FAILURE;
 }
 
 void NetworkCore::NetworkWorker(int listen_fd) {
@@ -70,9 +57,9 @@ void NetworkCore::NetworkWorker(int listen_fd) {
     // Universal accept context.
     ConnectionContext* acceptContext;
 
-    if( !m_pool.AcquireContext(acceptContext))
+    if (!m_pool.AcquireContext(acceptContext))
     {
-        Utils::LogMessage(Utils::LOG_TYPE_WARNING, "Unable to acquire Accept Context.");
+        LogMessage(LOG_TYPE_WARNING, "Unable to acquire Accept Context.");
         return;
     }
 
@@ -84,7 +71,8 @@ void NetworkCore::NetworkWorker(int listen_fd) {
 
     io_uring_submit(&ring);
 
-    Utils::LogMessage(Utils::LOG_TYPE_INFO, "Listening....");
+    LogMessage(LOG_TYPE_INFO, "Listening....");
+    
     m_ring = &ring;
 
     for(;;) {
@@ -93,108 +81,104 @@ void NetworkCore::NetworkWorker(int listen_fd) {
 
         auto* context = static_cast<ConnectionContext*>(io_uring_cqe_get_data(cqe));
 
-        if(!context){
-            Utils::LogMessage(Utils::LOG_TYPE_ERROR, "A null pointer context made it through?!");
+        if (!context){
+            LogMessage(LOG_TYPE_ERROR, "A null pointer context made it through?!");
             io_uring_cqe_seen(&ring, cqe);
             continue;
         }
 
-        if (cqe->res < 0) {
+        // Preserve the values.
+        const auto oldTag = context->tag;
+        const auto cqeRes = cqe->res;
+        const auto cqeFlags = cqe->flags;
 
-            if(cqe->res != -EBADF)
-                Utils::LogMessage(Utils::LOG_TYPE_ERROR, "The connection produced an error. Error: {} Tag: {} Expected: {}", cqe->res, static_cast<int>(context->tag),  static_cast<int>(context->expectedPacket));
-            
-            io_uring_cqe_seen(&ring, cqe);
-            context->tag = CLOSE_TAG;
-            continue;
-        }
-
-        // Packets may decide to overrule this.
-        context->doNotRecycle = false;
-
-        // Preserve the tag.
-        CONTEXT_STATE oldTag = context->tag;
-
-        switch(oldTag) {
-
-            case ACCEPT_TAG:
-                DEBUG_ONLY(Utils::LogMessage(Utils::LOG_TYPE_INFO, "Accepted a connection."));
-                m_connections.emplace(cqe->res);
-                context->fd = cqe->res;
-                break;
-
-            case PACKETNAME_LOOKUP_TAG:
-            case RECEIVE_TAG:
-            {    
-                DEBUG_ONLY(Utils::LogMessage(Utils::LOG_TYPE_INFO, "Got a packet Size {} ", cqe->res));
-
-                PacketDecoder decoder(context->data, cqe->res);
-                int length = decoder.readVarInt();
-                
-                if (length > cqe->res) {
-                    Utils::LogMessage(Utils::LOG_TYPE_WARNING, "A big packet appeared.");
-                    break;
-                }
-
-                if(STATUS_CODE_SUCCESS != m_readPacketFn(decoder, context, this, context->tag == PACKETNAME_LOOKUP_TAG))
-                {
-                    DEBUG_ONLY(Utils::LogMessage(Utils::LOG_TYPE_ERROR, "Unable to ReadPacket"));
-                    context->tag = CLOSE_TAG;
-                }
-                break;
-            }
-
-            default:
-                break;
-        }
+        DEBUG_ONLY(LogMessage(LOG_TYPE_INFO, "CQE tag={} res={} flags={} fd={}", static_cast<int>(context->tag), cqe->res, cqe->flags, context->fd));
 
         io_uring_cqe_seen(&ring, cqe);
 
-        // Received instructions to close the connection;
-        if(context->tag == CLOSE_TAG)
-        {
-            m_connections.erase(context->fd);
-            shutdown(context->fd, SHUT_RDWR);
-            close(context->fd);
+        const auto closeConnection = [&](ConnectionContext* c) {
+            if (m_connections.erase(c->fd)) {
+                shutdown(c->fd, SHUT_RDWR);
+                close(c->fd);
+            }
+            if (!c->doNotRecycle && oldTag != ACCEPT_TAG) m_pool.returnContext(c);
+        };
+
+        if (oldTag == ACCEPT_TAG) {
+
+            if (cqeRes >= 0) {
+                
+                ConnectionContext* recvCtx = nullptr;
+                
+                if (m_pool.AcquireContext(recvCtx)) {
+
+                    m_connections.emplace(cqeRes);
+                
+                    recvCtx->fd = cqeRes;
+                    recvCtx->expectedPacket = NONE;
+                
+                    SendReceive(recvCtx, true);
+                } else {
+                    close(cqeRes);
+                    LogMessage(LOG_TYPE_ERROR, "Unable to acquire context for a new connection.");
+
+                }
+            }
+
+            std::cout << "ac99999999999999cept " << (cqeFlags & IORING_CQE_F_MORE);
+
+            // Accept more connections.
+            if (!(cqeFlags & IORING_CQE_F_MORE)) {
+                io_uring_sqe* s = io_uring_get_sqe(&ring);
+                io_uring_prep_multishot_accept(s, listen_fd, NULL, NULL, 0);
+                io_uring_sqe_set_data(s, acceptContext);
+                io_uring_submit(&ring);
+            }
             continue;
         }
+
+        context->doNotRecycle = false;
+
+        // Checking if recv or send returned an error. 
+        if (cqeRes < 0 || (oldTag == RECEIVE_TAG && cqeRes == 0)) {
+            closeConnection(context);
+            continue;
+        }
+
+        // Send requests dont need to be reused. 
+        if (oldTag == SEND_TAG) {
+            context->reset();
+            m_pool.returnContext(context);
+            continue;
+        }
+
+        DEBUG_ONLY(LogMessage(LOG_TYPE_INFO, "Got a packet Size {} ", cqeRes));
+
+        PacketDecoder decoder(context->data, cqeRes);
+        const int length = decoder.readVarInt();
+
+        if (!decoder.ok() || STATUS_CODE_SUCCESS != m_readPacketFn(decoder, context, this, context->expectedPacket != NONE))
+        {
+           DEBUG_ONLY(LogMessage(LOG_TYPE_ERROR, "Unable to read packet"));
+           closeConnection(context);
+           continue;
+        }
+
+        // Check if we queued any requests.
+        if (!context->doNotRecycle)
+            m_pool.returnContext(context);
 
         ConnectionContext* newContext;
 
-        // Generate new context (that comes with a data buffer) for the recv request
-        if (!m_pool.AcquireContext(newContext))
-        {
-            Utils::LogMessage(Utils::LOG_TYPE_WARNING, "Unable to acquire new context.");
+        if (!m_pool.AcquireContext(newContext)) {
+            closeConnection(context);
             continue;
         }
-
-        // Packets may have modified the tag to provide extra clues on what packets to expect hence we preserve.
-        newContext->tag = context->tag;
-        newContext->expectedPacket = context->expectedPacket;
-        newContext->fd = context->fd;
-
-        const bool wasAccept = context->tag == ACCEPT_TAG;
-
-        // Transport the socket_fd to the next requests in order to identify the owner of the connection.
-        if(wasAccept) 
-            newContext->fd = cqe->res;
-
-        // Some packets may want to send a response and therefore we can reuse the context allocated from the previous read.
-        else if(!context->doNotRecycle)
-            m_pool.returnContext(context);
-
-        // Send a recv request.
-        if(oldTag != SEND_TAG)
-            PrepareNextReceive(&ring, newContext->fd, newContext, wasAccept);
-
-        // Ensuring we keep accepting new connections.
-        if (!(cqe->flags & IORING_CQE_F_MORE)) {
-            io_uring_sqe *sqe = io_uring_get_sqe(&ring);
-            io_uring_prep_multishot_accept(sqe, listen_fd, NULL, NULL, 0);
-            io_uring_sqe_set_data(sqe, acceptContext);
-            io_uring_submit(&ring);
-        }
         
+        newContext->fd = context->fd;
+        newContext->expectedPacket = context->expectedPacket;
+
+        SendReceive(newContext, true);
     }
 }
 
@@ -214,15 +198,15 @@ StatusCode NetworkCore::Start(NetworkSettings settings) {
     addr.sin_port = htons(settings.port);
     addr.sin_addr.s_addr = inet_addr(settings.name.data());
 
-    Utils::LogMessage(Utils::LOG_TYPE_INFO, "Server Address: {}:{}", settings.name, settings.port);
+    LogMessage(LOG_TYPE_INFO, "Server Address: {}:{}", settings.name, settings.port);
 
     if (bind(listen_fd, (sockaddr*)&addr, sizeof(addr)) < 0) {
-        Utils::LogMessage(Utils::LOG_TYPE_ERROR, "Unable to bind address.");
+        LogMessage(LOG_TYPE_ERROR, "Unable to bind address.");
         return STATUS_CODE_FAILURE;
     }
 
     if (listen(listen_fd, 30) < 0) {
-        Utils::LogMessage(Utils::LOG_TYPE_ERROR, "Unable to listen on address.");
+        LogMessage(LOG_TYPE_ERROR, "Unable to listen on address.");
         return STATUS_CODE_FAILURE;
     }
     

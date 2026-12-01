@@ -54,7 +54,18 @@ template <PacketDefinition P>
 inline constexpr Packet generate_packet{ [](ConnectionContext* context, PacketDecoder& decoder, NetworkCore* networkCore) -> StatusCode
 {
     P packet;
-    RETURN_IF_MESSAGE(P::Decode(packet, decoder), "Unable to decode packet");
+
+    // TODO: Insert this line in an appropriate place. Feels out of place to have network logic here.
+    context->expectedPacket = NONE;
+
+    RETURN_IF_MESSAGE(P::Decode(packet, decoder), "Packet did not like the values it received");
+
+    // Corrupted message detected.
+    if (!decoder.ok())  {
+        DEBUG_ONLY(LogMessage(LOG_TYPE_ERROR, "Packet decode failed"));
+        return STATUS_CODE_FAILURE;
+    }
+
     RETURN_IF_MESSAGE(P::Handle(packet, context, networkCore), "Unable to process packet");
     return STATUS_CODE_SUCCESS;
 }, P::id, P::version, P::name};
@@ -70,9 +81,9 @@ struct SinglePacketVersionList {
     }
 
     static constexpr Packet* Find(UniversalPacketName name, std::size_t id, std::size_t packetVersion) {  
-        for(auto& packet : PACKETS)
+        for (auto& packet : PACKETS)
         {
-            if(packet.m_name == name && packet.m_id == id)
+            if (packet.m_name == name && packet.m_id == id)
                 return &packet;
         }
 
@@ -94,7 +105,7 @@ struct MultiplePacketVersionList {
 
         ([&] {
             for (const auto& packet : PacketLists::PACKETS)
-                out[++i] = packet;
+                out[i++] = packet;
         }(), ...);
 
         return out;

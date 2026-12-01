@@ -45,23 +45,16 @@ public:
 
 
     template<typename P>
-    StatusCode SendPacket(P& packet, ConnectionContext* context = nullptr, bool setTag = true) {
+    StatusCode SendPacket(P& packet, ConnectionContext* context, bool setTag = true) {
 
-        ConnectionContext* contextToSend;
+        if (!context) 
+            return STATUS_CODE_FAILURE;
 
-        if(context) {
-            context->doNotRecycle = true;
-            memset(context->data, 0, context->size);
-            contextToSend = context;
+        context->doNotRecycle = true;
+        memset(context->data, 0, 1024);
 
-        } else {
-            if(!m_pool.AcquireContext(contextToSend)) {
-                Utils::LogMessage(Utils::LOG_TYPE_ERROR, "Unable to acquire context to send.");
-                return STATUS_CODE_FAILURE;
-            }
-        }
-
-        PacketEncoder encoder{contextToSend->data, contextToSend->size};
+        // TODO: Allow custom size buffers.
+        PacketEncoder encoder{context->data, 1024};
 
         // Insert packet ID.
         encoder.EncodeVarInt(packet.id);
@@ -70,16 +63,15 @@ public:
         
         // Insert Length of the packet at the beginning.
         encoder.FinishFrame();
-        encoder.EncodeByte(0);
-        return SendPacket(encoder, contextToSend, context->fd, setTag);
+        return SendPacket(encoder, context, setTag);
     }
 
     StatusCode Start(NetworkCore::NetworkSettings settings);
 
 private:
 
-    StatusCode SendPacket(PacketEncoder& encoder, ConnectionContext* context, int socketfd, bool setTag);
-    StatusCode SendPacket(PacketEncoder& encoder, int socketfd, bool setTag);
+    StatusCode SendReceive(ConnectionContext* context, bool setTag);
+    StatusCode SendPacket(PacketEncoder& encoder, ConnectionContext* context, bool setTag);
 
     void NetworkWorker(int listen_fd);
 
@@ -97,24 +89,25 @@ template<typename Version>
 class NetworkManager {
 public:
     NetworkManager(NetworkCore::NetworkSettings settings) : m_networkCore(&NetworkManager<Version>::CallPacket) {
-        m_networkCore.Start(settings);
+        THROW_IF_MESSAGE(m_networkCore.Start(settings), "Failed to load network");
     }
 
     static StatusCode CallPacket(PacketDecoder& packetDecoder, ConnectionContext* context, NetworkCore* networkCore, bool nameLookup) {
 
         const auto packetID = packetDecoder.readVarInt();
 
-        DEBUG_ONLY(std::cout << "Packet with id " << packetID << " arrived \n");
+        DEBUG_ONLY(LogMessage(LOG_TYPE_INFO,  "Packet with id {} arrived. Name lookup: {}", packetID, nameLookup));
 
         // TODO: Cache the protocol version to allow multi version.
         auto* pPacket = nameLookup ? Version::Find(context->expectedPacket, packetID, Version::VERSION) : Version::Find(packetID, Version::VERSION);
 
-        if(!pPacket) {
-            DEBUG_ONLY(std::cout << "Unable to find packet");
+        if (!pPacket) {
+            DEBUG_ONLY(LogMessage(LOG_TYPE_INFO,  "Unable to find packet"));
             return STATUS_CODE_NOT_FOUND;
         }
 
-        DEBUG_ONLY(std::cout << "Processing packet " << static_cast<int>(pPacket->m_name) << "\n");
+        DEBUG_ONLY(LogMessage(LOG_TYPE_INFO,  "Processing packet {},", static_cast<int>(pPacket->m_name)));
+
         return pPacket->m_handleFn(context, packetDecoder, networkCore);
     }
 

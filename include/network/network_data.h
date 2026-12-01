@@ -2,36 +2,32 @@
 #define NETWORK_DATA_H
 
 #include <cstdint>
+#include <cstring>
 #include <string>
 
 namespace Minecraft {
 
-/*
- *  Universal serverbound packets name from all versions.
+/**
+ *  @brief  Universal serverbound packets name from all versions.
  */
 enum UniversalPacketName : uint8_t {
-    STATUS_REQUEST,
-    PING_REQUEST,
+    STATUS_REQUEST_OR_PING_REQUEST, // Sometimes they skip status request.
     NONE,
     HANDSHAKE
 };
 
-
+/**
+ *  @brief  State of the client connection; 
+ */
 enum CONTEXT_STATE : uint8_t {
     ACCEPT_TAG,
     RECEIVE_TAG,
     SEND_TAG,
-
-    // Implies that the server should do a name lookup because it is expecting a specific packet.
-    PACKETNAME_LOOKUP_TAG,
-
-    // Implies the client is successfully logged in and the server should expect any packet id.
-    ANY_TAG,
-
-    // Disconnect.
-    CLOSE_TAG,
 };
 
+/**
+ *  @brief  Represents the context of a client connection.
+ */
 struct ConnectionContext {
 
     // State Control
@@ -51,7 +47,8 @@ struct ConnectionContext {
 
     void reset()
     {
-
+        // TODO: Determine which member variables need to be resetted.
+        memset(data, 0, 1024);
     }
 };
 

@@ -16,7 +16,7 @@ namespace Packets {
 struct StatusResponsePacket {
     static constexpr uint32_t id = 0;
     static constexpr uint32_t version = 47;
-    static constexpr UniversalPacketName name = STATUS_REQUEST;
+    static constexpr UniversalPacketName name = STATUS_REQUEST_OR_PING_REQUEST;
 
     std::string_view m_response;
 
@@ -36,8 +36,8 @@ struct StatusResponsePacket {
     static StatusCode Handle(StatusResponsePacket& self, ConnectionContext* context, Network::NetworkCore* networkCore) {
         self.m_response = R"({
             "version": {
-                "name": "1.8.8",
-                "protocol": 47
+                "name": "1.20.6",
+                "protocol": 766
             },
             "players": {
                 "max": 30,
@@ -80,7 +80,6 @@ struct HandshakePacket {
         self.serverAddress = decoder.readString();
         self.port = decoder.readShort();
         self.state = decoder.readVarInt();
-
         return self.state < 3 ? STATUS_CODE_SUCCESS : STATUS_CODE_FAILURE;
     }
 
@@ -89,9 +88,8 @@ struct HandshakePacket {
     }
 
     static StatusCode Handle(HandshakePacket& self, ConnectionContext* context, Network::NetworkCore* networkCore) {
-        if(self.state == STATUS_REQUEST_STATE) {
-            context->tag = PACKETNAME_LOOKUP_TAG;
-            context->expectedPacket = STATUS_REQUEST;
+        if (self.state == STATUS_REQUEST_STATE) {
+            context->expectedPacket = STATUS_REQUEST_OR_PING_REQUEST;
             return STATUS_CODE_SUCCESS;
         }
     
@@ -102,30 +100,31 @@ struct HandshakePacket {
 /*
  *  Both ping and pong requests are handled here.
  *
- *  Client sends a Ping request after the HandshakePacket is successfully handled.
+ *  Client sends a Ping request after confirming the Status Response from the server.
  *  Server must responds with a pong packet for the client to calculate the latency.
  */
 struct PingPongPacket {
 
     static constexpr uint32_t id = 1;
     static constexpr uint32_t version = 47;
-    static constexpr UniversalPacketName name = PING_REQUEST;
+    static constexpr UniversalPacketName name = STATUS_REQUEST_OR_PING_REQUEST;
 
-    uint64_t ping{0};
+    int64_t ping{0};
 
+    // Receive Ping
     static StatusCode Decode(PingPongPacket& self, Network::PacketDecoder& decoder) {
-        self.ping = decoder.readVarLong();
+        self.ping = decoder.readLong();
         return STATUS_CODE_SUCCESS;
     }
 
     static StatusCode Encode(PingPongPacket& self, Network::PacketEncoder& encoder) {
-        encoder.EncodeVarLong(self.ping);
+        encoder.EncodeLong(self.ping);
         return STATUS_CODE_SUCCESS;
     }
 
+    // Send Pong
     static StatusCode Handle(PingPongPacket& self, ConnectionContext* context, Network::NetworkCore* networkCore) {
-        // Pong packet
-        return networkCore->SendPacket(self);
+        return networkCore->SendPacket(self, context, true);
     }
 };
 

@@ -17,18 +17,17 @@
 
 #define RETURN_IF_MESSAGE(method, message)                          \
     if((method) != Minecraft::STATUS_CODE_SUCCESS) {                \
-        LogMessage(Minecraft::Utils::LOG_TYPE_ERROR, message);      \
+        LogMessage(Minecraft::LOG_TYPE_ERROR, message);      \
         return Minecraft::STATUS_CODE_FAILURE;                      \
     }                       
 
 #define THROW_IF_MESSAGE(method, message)                           \
     if((method) != Minecraft::STATUS_CODE_SUCCESS) {                \
-        LogMessage(Minecraft::Utils::LOG_TYPE_ERROR, message);      \
+        LogMessage(Minecraft::LOG_TYPE_ERROR, message);      \
         throw std::exception();                                     \
     }    
 
 namespace Minecraft {
-namespace Utils {
 
 enum LogLevel : uint8_t {
     LOG_TYPE_WARNING,
@@ -62,8 +61,6 @@ inline void LogMessage(const LogLevel& level, std::string_view text) {
 template<typename ...Args>
 inline void LogMessage(const LogLevel& level, std::string_view text, Args... args){
     LogMessage(level, std::vformat(text, std::make_format_args(args...)));
-}
-
 }
 
 }

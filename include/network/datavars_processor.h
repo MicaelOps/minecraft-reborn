@@ -71,6 +71,7 @@ public:
                 return static_cast<int64_t>(result);
             }
         }
+
         fail();
         return 0;
     }
@@ -217,11 +218,9 @@ public:
 
     void EncodeString(std::string_view string) noexcept {
 
-        std::cout << "encoding " << string <<std::endl << " curr size " << GetSize();
         if (string.size() > detail::MaxStringBytes(MAX_STRING_CHARS)) { fail(); return; }
         EncodeVarInt(static_cast<int32_t>(string.size()));
         EncodeBytes({reinterpret_cast<const std::byte*>(string.data()), string.size()});
-        std::cout << "e2ncoding " << string <<std::endl << " curr size " << GetSize();
     }
 
     void EncodeUUID(const std::array<uint8_t, UUID_SIZE>& uuid) noexcept {

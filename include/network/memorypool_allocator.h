@@ -8,6 +8,9 @@ namespace Minecraft {
 
 namespace Network {
 
+/**
+ *  @brief A simple ring buffer container.
+ */
 template <typename T , size_t N = 2>
 class MemoryPool {
 
