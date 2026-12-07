@@ -43,18 +43,25 @@ public:
 
     explicit NetworkCore(ReadPacketFn readFn) : m_readPacketFn(readFn) {}
 
+    // TODO: Implement QueuePacket.
 
     template<typename P>
-    StatusCode SendPacket(P& packet, ConnectionContext* context, bool setTag = true) {
+    StatusCode SendPacket(P& packet, ConnectionContext* context) {
 
         if (!context) 
             return STATUS_CODE_FAILURE;
 
-        context->doNotRecycle = true;
-        memset(context->data, 0, 1024);
+        ConnectionContext* sendCtx;
 
+        if (!m_pool.AcquireContext(sendCtx)) {
+            LogMessage(LOG_TYPE_ERROR, "Unable to acquire send context");
+            return STATUS_CODE_FAILURE;
+        }
+
+        sendCtx->fd = context->fd;
+    
         // TODO: Allow custom size buffers.
-        PacketEncoder encoder{context->data, 1024};
+        PacketEncoder encoder{sendCtx->data, sendCtx->size};
 
         // Insert packet ID.
         encoder.EncodeVarInt(packet.id);
@@ -63,15 +70,16 @@ public:
         
         // Insert Length of the packet at the beginning.
         encoder.FinishFrame();
-        return SendPacket(encoder, context, setTag);
+
+        return SendPacket(encoder, sendCtx);
     }
 
     StatusCode Start(NetworkCore::NetworkSettings settings);
 
 private:
 
-    StatusCode SendReceive(ConnectionContext* context, bool setTag);
-    StatusCode SendPacket(PacketEncoder& encoder, ConnectionContext* context, bool setTag);
+    StatusCode SendReceive(ConnectionContext* context);
+    StatusCode SendPacket(PacketEncoder& encoder, ConnectionContext* context);
 
     void NetworkWorker(int listen_fd);
 
@@ -99,7 +107,7 @@ public:
         DEBUG_ONLY(LogMessage(LOG_TYPE_INFO,  "Packet with id {} arrived. Name lookup: {}", packetID, nameLookup));
 
         // TODO: Cache the protocol version to allow multi version.
-        auto* pPacket = nameLookup ? Version::Find(context->expectedPacket, packetID, Version::VERSION) : Version::Find(packetID, Version::VERSION);
+        const auto* pPacket = nameLookup ? Version::Find(context->expectedPacket, packetID, Version::VERSION) : Version::Find(packetID, Version::VERSION);
 
         if (!pPacket) {
             DEBUG_ONLY(LogMessage(LOG_TYPE_INFO,  "Unable to find packet"));

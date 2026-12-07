@@ -55,7 +55,7 @@ struct StatusResponsePacket {
             "favicon": "",
             "enforcesSecureChat": false
         })";
-        return networkCore->SendPacket(self, context, true);
+        return networkCore->SendPacket(self, context);
     }
 };
 
@@ -80,7 +80,7 @@ struct HandshakePacket {
         self.serverAddress = decoder.readString();
         self.port = decoder.readShort();
         self.state = decoder.readVarInt();
-        return self.state < 3 ? STATUS_CODE_SUCCESS : STATUS_CODE_FAILURE;
+        return self.state == STATUS_REQUEST_STATE ? STATUS_CODE_SUCCESS : STATUS_CODE_FAILURE;
     }
 
     static StatusCode Encode(HandshakePacket& self, Network::PacketEncoder& encoder) {
@@ -124,7 +124,9 @@ struct PingPongPacket {
 
     // Send Pong
     static StatusCode Handle(PingPongPacket& self, ConnectionContext* context, Network::NetworkCore* networkCore) {
-        return networkCore->SendPacket(self, context, true);
+        networkCore->SendPacket(self, context);
+        context->tag = DISCONNECT_TAG;
+        return STATUS_CODE_SUCCESS;
     }
 };
 

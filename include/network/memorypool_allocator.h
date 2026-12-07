@@ -3,33 +3,43 @@
 
 #include <cstddef>
 #include <array>
+#include <iostream>
 
 namespace Minecraft {
 
 namespace Network {
 
 /**
- *  @brief A simple ring buffer container.
+ *  @brief Whatever this is, I need to come up with a better data structure.
  */
 template <typename T , size_t N = 2>
 class MemoryPool {
 
-    static_assert((N & (N - 1)) == 0);
-    std::array<T, N> buf_{};
-    std::size_t head_ = 0, tail_ = N; 
+    std::array<T, N> m_buf{};
 
 public:
 
     bool returnContext(T* v) {
-        if (tail_ - head_ == N) return false;
-        buf_[tail_++ & (N - 1)] = *v;
+        
+        size_t index = v - m_buf.data();
+
+        m_buf[index].inUse = false;
+        std::cout << "RETURN CONTEXT TO INDEX " << index << std::endl;
+
         return true;
     }
 
     bool AcquireContext(T*& out) {
-        if (tail_ == head_) return false;
-        out = &buf_[head_++ & (N - 1)];
-        return true;
+
+        for(int i = 0; i < m_buf.size(); ++i) {
+            if(!m_buf[i].inUse){
+                std::cout << "acquired CONTEXT  INDEX " << i << std::endl;
+                out = &m_buf[i];
+                out->inUse = true;
+                return true;
+            }
+        }
+        return false;
     }
 };
 

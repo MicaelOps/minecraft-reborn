@@ -16,21 +16,22 @@ namespace Minecraft {
 
 namespace Network {
 
-StatusCode NetworkCore::SendReceive(ConnectionContext* context, bool setTag) {
-    if (setTag)
-        context->tag = RECEIVE_TAG;
+StatusCode NetworkCore::SendReceive(ConnectionContext* context) {
+
+    context->tag = RECEIVE_TAG;
+
+    io_uring_sqe *sqe = io_uring_get_sqe(m_ring);
+    io_uring_prep_recv(sqe, context->fd, context->data, context->size, 0);
+    io_uring_sqe_set_data(sqe, context);
 
     DEBUG_ONLY(LogMessage(LOG_TYPE_INFO,  "Sending a receive with tag: {} expectedPacket: {} fd: {}",static_cast<int>(context->tag) , static_cast<int>(context->expectedPacket), context->fd));
-    io_uring_sqe *sqe = io_uring_get_sqe(m_ring);
-    io_uring_prep_read(sqe, context->fd, context->data, context->size, 0);
-    io_uring_sqe_set_data(sqe, context);
     return io_uring_submit(m_ring) >= 0 ? STATUS_CODE_SUCCESS : STATUS_CODE_FAILURE;
 }
 
-StatusCode NetworkCore::SendPacket(PacketEncoder& encoder, ConnectionContext* context, bool setTag) {
-    if (setTag)
-        context->tag = SEND_TAG;
+StatusCode NetworkCore::SendPacket(PacketEncoder& encoder, ConnectionContext* context) {
 
+    context->tag = SEND_TAG;
+    
     io_uring_sqe *sqe = io_uring_get_sqe(m_ring);
     io_uring_prep_send(sqe,  context->fd, encoder.GetData(), encoder.GetSize(), MSG_NOSIGNAL);
     io_uring_sqe_set_data(sqe, context);
@@ -55,18 +56,12 @@ void NetworkCore::NetworkWorker(int listen_fd) {
         throw NetworkCore::NetworkException("Unable to get SQE");
 
     // Universal accept context.
-    ConnectionContext* acceptContext;
+    ConnectionContext acceptContext;
 
-    if (!m_pool.AcquireContext(acceptContext))
-    {
-        LogMessage(LOG_TYPE_WARNING, "Unable to acquire Accept Context.");
-        return;
-    }
-
-    acceptContext->tag = ACCEPT_TAG;
+    acceptContext.tag = ACCEPT_TAG;
 
     // Setting Accept contextes to the accept() operation.
-    io_uring_sqe_set_data(sqe, acceptContext);
+    io_uring_sqe_set_data(sqe, &acceptContext);
     io_uring_prep_multishot_accept(sqe, listen_fd, NULL, NULL, 0);
 
     io_uring_submit(&ring);
@@ -96,12 +91,16 @@ void NetworkCore::NetworkWorker(int listen_fd) {
 
         io_uring_cqe_seen(&ring, cqe);
 
-        const auto closeConnection = [&](ConnectionContext* c) {
-            if (m_connections.erase(c->fd)) {
-                shutdown(c->fd, SHUT_RDWR);
-                close(c->fd);
+        const auto closeConnection = [&](ConnectionContext* disconnectContext) {
+            if (m_connections.erase(disconnectContext->fd)) {
+                DEBUG_ONLY(LogMessage(LOG_TYPE_INFO, "Closing connection."));
+                shutdown(disconnectContext->fd, SHUT_RDWR);
+                close(disconnectContext->fd);
             }
-            if (!c->doNotRecycle && oldTag != ACCEPT_TAG) m_pool.returnContext(c);
+            if (oldTag != ACCEPT_TAG) {
+                disconnectContext->reset();
+                m_pool.returnContext(disconnectContext);
+            }
         };
 
         if (oldTag == ACCEPT_TAG) {
@@ -117,7 +116,7 @@ void NetworkCore::NetworkWorker(int listen_fd) {
                     recvCtx->fd = cqeRes;
                     recvCtx->expectedPacket = NONE;
                 
-                    SendReceive(recvCtx, true);
+                    SendReceive(recvCtx);
                 } else {
                     close(cqeRes);
                     LogMessage(LOG_TYPE_ERROR, "Unable to acquire context for a new connection.");
@@ -125,19 +124,15 @@ void NetworkCore::NetworkWorker(int listen_fd) {
                 }
             }
 
-            std::cout << "ac99999999999999cept " << (cqeFlags & IORING_CQE_F_MORE);
-
             // Accept more connections.
             if (!(cqeFlags & IORING_CQE_F_MORE)) {
                 io_uring_sqe* s = io_uring_get_sqe(&ring);
                 io_uring_prep_multishot_accept(s, listen_fd, NULL, NULL, 0);
-                io_uring_sqe_set_data(s, acceptContext);
+                io_uring_sqe_set_data(s, &acceptContext);
                 io_uring_submit(&ring);
             }
             continue;
         }
-
-        context->doNotRecycle = false;
 
         // Checking if recv or send returned an error. 
         if (cqeRes < 0 || (oldTag == RECEIVE_TAG && cqeRes == 0)) {
@@ -154,31 +149,55 @@ void NetworkCore::NetworkWorker(int listen_fd) {
 
         DEBUG_ONLY(LogMessage(LOG_TYPE_INFO, "Got a packet Size {} ", cqeRes));
 
-        PacketDecoder decoder(context->data, cqeRes);
-        const int length = decoder.readVarInt();
+        // Print packet in hex
+        DEBUG_ONLY(
+            {
+                for(size_t i = 0; i < cqeRes; i++) {
+                    printf("%02X ", static_cast<unsigned char>(context->data[i]));
+                }
+                printf("\n");
+            }
+        );
 
-        if (!decoder.ok() || STATUS_CODE_SUCCESS != m_readPacketFn(decoder, context, this, context->expectedPacket != NONE))
+        // Read the packets.
         {
-           DEBUG_ONLY(LogMessage(LOG_TYPE_ERROR, "Unable to read packet"));
-           closeConnection(context);
-           continue;
+            // A single recv() can contain multiple packets hence we track how much we consumed.
+            size_t bytesConsumed = 0;
+
+            while(bytesConsumed < cqeRes) {
+
+                PacketDecoder decoder(context->data + bytesConsumed, cqeRes);
+                
+                // No real use yet.
+                const int length = decoder.readVarInt();
+
+                if (!decoder.ok() || STATUS_CODE_SUCCESS != m_readPacketFn(decoder, context, this, context->expectedPacket != NONE))
+                {
+                    DEBUG_ONLY(LogMessage(LOG_TYPE_ERROR, "Unable to read packet"));
+                    closeConnection(context);
+                    continue;
+                }
+
+                bytesConsumed+=decoder.position();
+                
+                DEBUG_ONLY(LogMessage(LOG_TYPE_ERROR, "Bytes consumed {}", decoder.position()));
+
+                if(context->tag == DISCONNECT_TAG)
+                {
+                    closeConnection(context);
+                    break;
+                }
+            }
         }
 
-        // Check if we queued any requests.
-        if (!context->doNotRecycle)
-            m_pool.returnContext(context);
-
-        ConnectionContext* newContext;
-
-        if (!m_pool.AcquireContext(newContext)) {
-            closeConnection(context);
+        if(context->tag == DISCONNECT_TAG)
             continue;
-        }
-        
-        newContext->fd = context->fd;
-        newContext->expectedPacket = context->expectedPacket;
 
-        SendReceive(newContext, true);
+        // Clear buffer
+        memset(context->data, 0, 1024);
+        context->size = 1024;
+
+        SendReceive(context);
     }
 }
 

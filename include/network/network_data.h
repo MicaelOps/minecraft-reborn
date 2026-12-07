@@ -23,6 +23,7 @@ enum CONTEXT_STATE : uint8_t {
     ACCEPT_TAG,
     RECEIVE_TAG,
     SEND_TAG,
+    DISCONNECT_TAG
 };
 
 /**
@@ -42,13 +43,21 @@ struct ConnectionContext {
     uint32_t size{1024};
 
     // Identifiers
-    std::string uuid{};
+    char uuid[16];
     int fd{-1};
+
+    // Memory Pool variable
+    bool inUse{false};
 
     void reset()
     {
         // TODO: Determine which member variables need to be resetted.
         memset(data, 0, 1024);
+        memset(uuid, 0, 16);
+        expectedPacket = NONE;
+        fd = -1;
+        size = 1024;
+        tag = RECEIVE_TAG;
     }
 };
 
