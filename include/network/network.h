@@ -43,10 +43,8 @@ public:
 
     explicit NetworkCore(ReadPacketFn readFn) : m_readPacketFn(readFn) {}
 
-    // TODO: Implement QueuePacket.
-
     template<typename P>
-    StatusCode SendPacket(P& packet, ConnectionContext* context) {
+    StatusCode SendPacket(P& packet, ConnectionContext* context, bool isQueued=false) {
 
         if (!context) 
             return STATUS_CODE_FAILURE;
@@ -71,7 +69,7 @@ public:
         // Insert Length of the packet at the beginning.
         encoder.FinishFrame();
 
-        return SendPacket(encoder, sendCtx);
+        return SendPacket(encoder, sendCtx, isQueued);
     }
 
     StatusCode Start(NetworkCore::NetworkSettings settings);
@@ -79,7 +77,7 @@ public:
 private:
 
     StatusCode SendReceive(ConnectionContext* context);
-    StatusCode SendPacket(PacketEncoder& encoder, ConnectionContext* context);
+    StatusCode SendPacket(PacketEncoder& encoder, ConnectionContext* context, bool isQueued=false);
 
     void NetworkWorker(int listen_fd);
 

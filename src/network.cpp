@@ -28,7 +28,7 @@ StatusCode NetworkCore::SendReceive(ConnectionContext* context) {
     return io_uring_submit(m_ring) >= 0 ? STATUS_CODE_SUCCESS : STATUS_CODE_FAILURE;
 }
 
-StatusCode NetworkCore::SendPacket(PacketEncoder& encoder, ConnectionContext* context) {
+StatusCode NetworkCore::SendPacket(PacketEncoder& encoder, ConnectionContext* context, bool isQueued) {
 
     context->tag = SEND_TAG;
     
@@ -37,7 +37,7 @@ StatusCode NetworkCore::SendPacket(PacketEncoder& encoder, ConnectionContext* co
     io_uring_sqe_set_data(sqe, context);
 
     DEBUG_ONLY(LogMessage(LOG_TYPE_INFO,  "sent a packet size {}", encoder.GetSize()));
-    return io_uring_submit(m_ring) >= 0 ? STATUS_CODE_SUCCESS : STATUS_CODE_FAILURE;
+    return isQueued ? STATUS_CODE_SUCCESS : io_uring_submit(m_ring) >= 0 ? STATUS_CODE_SUCCESS : STATUS_CODE_FAILURE;
 }
 
 void NetworkCore::NetworkWorker(int listen_fd) {
@@ -109,6 +109,7 @@ void NetworkCore::NetworkWorker(int listen_fd) {
                 
                 ConnectionContext* recvCtx = nullptr;
                 
+                // Generate the read context for this connection.
                 if (m_pool.AcquireContext(recvCtx)) {
 
                     m_connections.emplace(cqeRes);
@@ -164,7 +165,7 @@ void NetworkCore::NetworkWorker(int listen_fd) {
             // A single recv() can contain multiple packets hence we track how much we consumed.
             size_t bytesConsumed = 0;
 
-            while(bytesConsumed < cqeRes) {
+            while(bytesConsumed < cqeRes && context->tag != DISCONNECT_TAG) {
 
                 PacketDecoder decoder(context->data + bytesConsumed, cqeRes);
                 
@@ -174,24 +175,20 @@ void NetworkCore::NetworkWorker(int listen_fd) {
                 if (!decoder.ok() || STATUS_CODE_SUCCESS != m_readPacketFn(decoder, context, this, context->expectedPacket != NONE))
                 {
                     DEBUG_ONLY(LogMessage(LOG_TYPE_ERROR, "Unable to read packet"));
-                    closeConnection(context);
-                    continue;
+                    context->tag = DISCONNECT_TAG;
+                    break;
                 }
 
                 bytesConsumed+=decoder.position();
                 
                 DEBUG_ONLY(LogMessage(LOG_TYPE_ERROR, "Bytes consumed {}", decoder.position()));
-
-                if(context->tag == DISCONNECT_TAG)
-                {
-                    closeConnection(context);
-                    break;
-                }
             }
         }
 
-        if(context->tag == DISCONNECT_TAG)
+        if(context->tag == DISCONNECT_TAG) {
+            closeConnection(context);
             continue;
+        }
 
         // Clear buffer
         memset(context->data, 0, 1024);

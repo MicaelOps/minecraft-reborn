@@ -5,8 +5,9 @@
 #include "network/network_data.h"
 #include "network/packet.h"
 #include "utils/statuscode.h"
-#include "utils/utils.h"
 
+#include <array>
+#include <cstdint>
 #include <string>
 
 namespace Minecraft {
@@ -55,7 +56,7 @@ struct StatusResponsePacket {
             "favicon": "",
             "enforcesSecureChat": false
         })";
-        return networkCore->SendPacket(self, context);
+        return networkCore->SendPacket(self, context, true);
     }
 };
 
@@ -70,7 +71,7 @@ struct HandshakePacket {
     static constexpr int TRANSFER_REQUEST_STATE = 3;
 
     // Do not use these fields as member functions. See packet.h
-    unsigned int  protocolVersion{0};
+    unsigned int protocolVersion{0};
     std::string serverAddress{};
     unsigned int port{0};
     unsigned int state{0};
@@ -80,7 +81,7 @@ struct HandshakePacket {
         self.serverAddress = decoder.readString();
         self.port = decoder.readShort();
         self.state = decoder.readVarInt();
-        return self.state == STATUS_REQUEST_STATE ? STATUS_CODE_SUCCESS : STATUS_CODE_FAILURE;
+        return STATUS_CODE_SUCCESS;
     }
 
     static StatusCode Encode(HandshakePacket& self, Network::PacketEncoder& encoder) {
@@ -89,19 +90,25 @@ struct HandshakePacket {
 
     static StatusCode Handle(HandshakePacket& self, ConnectionContext* context, Network::NetworkCore* networkCore) {
         if (self.state == STATUS_REQUEST_STATE) {
+
             context->expectedPacket = STATUS_REQUEST_OR_PING_REQUEST;
+            return STATUS_CODE_SUCCESS;
+
+        } else if(self.state == LOGIN_REQUEST_STATE || self.state) {
+
+            context->expectedPacket = LOGIN_START_REQUEST;
             return STATUS_CODE_SUCCESS;
         }
     
-        return STATUS_CODE_SUCCESS;
+        return STATUS_CODE_FAILURE;
     }
 };
 
 /*
- *  Both ping and pong requests are handled here.
+ *  @brief  Both ping and pong requests are handled here.
  *
- *  Client sends a Ping request after confirming the Status Response from the server.
- *  Server must responds with a pong packet for the client to calculate the latency.
+ *          Client sends a Ping request after confirming the Status Response from the server.
+ *          Server must responds with a pong packet for the client to calculate the latency.
  */
 struct PingPongPacket {
 
@@ -124,8 +131,58 @@ struct PingPongPacket {
 
     // Send Pong
     static StatusCode Handle(PingPongPacket& self, ConnectionContext* context, Network::NetworkCore* networkCore) {
-        networkCore->SendPacket(self, context);
+        networkCore->SendPacket(self, context, false);
         context->tag = DISCONNECT_TAG;
+        return STATUS_CODE_SUCCESS;
+    }
+};
+
+
+struct LoginStartPacket {
+    static constexpr uint32_t id = 0;
+    static constexpr uint32_t version = 47;
+    static constexpr UniversalPacketName name = LOGIN_START_REQUEST;
+
+    std::string playerName;
+    std::array<uint8_t, 16> uuid;
+
+    static StatusCode Decode(LoginStartPacket& self, Network::PacketDecoder& decoder) {
+        self.playerName = decoder.readString(16);
+        self.uuid = decoder.readUUID();
+        return STATUS_CODE_SUCCESS;
+    }
+
+    static StatusCode Encode(LoginStartPacket& self, Network::PacketEncoder& encoder) {
+        return STATUS_CODE_SUCCESS;
+    }
+
+    static StatusCode Handle(LoginStartPacket& self, ConnectionContext* context, Network::NetworkCore* networkCore) {
+        return STATUS_CODE_SUCCESS;
+    }
+};
+
+
+/*
+ *  @brief  Encryption request and response are handled here.
+ */
+struct EncryptionRequestPacket {
+    static constexpr uint32_t id = 1;
+    static constexpr uint32_t version = 47;
+    static constexpr UniversalPacketName name = ENCRYPT_REQUEST;
+
+    // Decode Encryption Request.
+    static StatusCode Decode(LoginStartPacket& self, Network::PacketDecoder& decoder) {
+        self.playerName = decoder.readString(16);
+        self.uuid = decoder.readUUID();
+        return STATUS_CODE_SUCCESS;
+    }
+
+    // Encode Encryption Response.
+    static StatusCode Encode(LoginStartPacket& self, Network::PacketEncoder& encoder) {
+        return STATUS_CODE_SUCCESS;
+    }
+
+    static StatusCode Handle(LoginStartPacket& self, ConnectionContext* context, Network::NetworkCore* networkCore) {
         return STATUS_CODE_SUCCESS;
     }
 };
@@ -133,7 +190,7 @@ struct PingPongPacket {
 }
 
 namespace Versions {
-    using V18_VERSION = Network::SinglePacketVersionList<47,Packets::HandshakePacket, Packets::PingPongPacket, Packets::StatusResponsePacket>;
+    using V18_VERSION = Network::SinglePacketVersionList<47,Packets::HandshakePacket, Packets::PingPongPacket, Packets::StatusResponsePacket, Packets::LoginStartPacket>;
 }
 
 

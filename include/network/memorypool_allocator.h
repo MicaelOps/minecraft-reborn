@@ -3,7 +3,6 @@
 
 #include <cstddef>
 #include <array>
-#include <iostream>
 
 namespace Minecraft {
 
@@ -20,20 +19,19 @@ class MemoryPool {
 public:
 
     bool returnContext(T* v) {
-        
+
         size_t index = v - m_buf.data();
 
-        m_buf[index].inUse = false;
-        std::cout << "RETURN CONTEXT TO INDEX " << index << std::endl;
+        if(index < 0 || index >= m_buf.size())
+            return false;
 
+        m_buf[index].inUse = false;
         return true;
     }
 
     bool AcquireContext(T*& out) {
-
         for(int i = 0; i < m_buf.size(); ++i) {
             if(!m_buf[i].inUse){
-                std::cout << "acquired CONTEXT  INDEX " << i << std::endl;
                 out = &m_buf[i];
                 out->inUse = true;
                 return true;
@@ -42,7 +40,6 @@ public:
         return false;
     }
 };
-
 
 }
 
