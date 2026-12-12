@@ -12,9 +12,7 @@ namespace Minecraft {
 class MINECRAFT_API Server {
 public:
 
-
     explicit Server(Network::NetworkCore& networkCore);
-
 
     MINECRAFT_API Player GetPlayer(UUID& uuid);
 
