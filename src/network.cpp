@@ -160,8 +160,9 @@ void NetworkCore::NetworkWorker(int listen_fd) {
             }
         );
 
-        // Read the packets.
         {
+            // Read the packets.
+
             // A single recv() can contain multiple packets hence we track how much we consumed.
             size_t bytesConsumed = 0;
 

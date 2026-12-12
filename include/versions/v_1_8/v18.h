@@ -56,7 +56,7 @@ struct StatusResponsePacket {
             "favicon": "",
             "enforcesSecureChat": false
         })";
-        return networkCore->SendPacket(self, context, true);
+        return networkCore->SendPacket(self, context->fd, true);
     }
 };
 
@@ -131,7 +131,7 @@ struct PingPongPacket {
 
     // Send Pong
     static StatusCode Handle(PingPongPacket& self, ConnectionContext* context, Network::NetworkCore* networkCore) {
-        networkCore->SendPacket(self, context, false);
+        networkCore->SendPacket(self, context->fd, false);
         context->tag = DISCONNECT_TAG;
         return STATUS_CODE_SUCCESS;
     }
@@ -183,6 +183,29 @@ struct EncryptionRequestPacket {
     }
 
     static StatusCode Handle(LoginStartPacket& self, ConnectionContext* context, Network::NetworkCore* networkCore) {
+        return STATUS_CODE_SUCCESS;
+    }
+};
+
+/*
+ *  @brief  Login Success
+ */
+struct LoginSuccessPacket {
+    static constexpr uint32_t id = 2;
+    static constexpr uint32_t version = 47;
+    static constexpr UniversalPacketName name = ENCRYPT_REQUEST;
+
+    // Decode Encryption Request.
+    static StatusCode Decode(LoginSuccessPacket& self, Network::PacketDecoder& decoder) {
+        return STATUS_CODE_SUCCESS;
+    }
+
+    // Encode Encryption Response.
+    static StatusCode Encode(LoginSuccessPacket& self, Network::PacketEncoder& encoder) {
+        return STATUS_CODE_SUCCESS;
+    }
+
+    static StatusCode Handle(LoginSuccessPacket& self, ConnectionContext* context, Network::NetworkCore* networkCore) {
         return STATUS_CODE_SUCCESS;
     }
 };

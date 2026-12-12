@@ -7,8 +7,7 @@
 #include "utils/statuscode.h"
 #include "utils/utils.h"
 #include <concepts>
-#include <cstdint>
-#include <functional>
+#include <cstddef>
 
 namespace Minecraft{
 

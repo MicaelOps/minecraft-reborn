@@ -1,4 +1,4 @@
-#include "minecraft.h"
+#include "core/minecraftcore.h"
 
 #include "utils/fileparser.h"
 
