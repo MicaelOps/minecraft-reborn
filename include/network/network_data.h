@@ -3,7 +3,6 @@
 
 #include <cstdint>
 #include <cstring>
-#include <string>
 
 namespace Minecraft {
 
@@ -13,6 +12,8 @@ namespace Minecraft {
 enum UniversalPacketName : uint8_t {
     STATUS_REQUEST_OR_PING_REQUEST, // Sometimes they skip status request.
     LOGIN_START_REQUEST,
+    LOGIN_ACKNOWLEDGE,
+    LOGIN_SUCCESS,
     ENCRYPT_REQUEST,
     NONE,
     HANDSHAKE

@@ -1,11 +1,19 @@
 Minecraft-reborn - Minecraft server application but in c++
 
-Tired of java? How about some c++!
+A multi threaded, multi version compatible minecraft server application.
 
-My delusional goal is for this project to be a higly performant minecraft server application for linux and c++ enjoyers.
+Specify your versions  using templates and build it to your liking.
+
+My delusional goal is for this project to be as popular as spigot and well known for its high performance for serious projects.
+
+13/12/26
+- Reached a significant milestep, finished the ping system and offline log in, now its time to address world generation and tick processing.
+- I also need to make the packet system truly versatile for every version without giving up its compile-time magic.
+- I had been updating the git repo with the wrong user and now it looks like I barely had any activity on my github.
+- I also need to do a cli to speed up configurations.
 
 07/12/26
-- I have geniuely forgotten about this readme file. I got ping working correctly and better than the earliest version.
+- I have genuinely forgotten about this readme file. I got ping working correctly and better than the earliest version.
 
 05/07/26
 - Most of my programming time will be on the weekends it seems.

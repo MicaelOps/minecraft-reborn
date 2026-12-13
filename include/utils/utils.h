@@ -1,6 +1,7 @@
 #ifndef UTILS_H
 #define UTILS_H
 
+#include "utils/minecrafttypes.h"
 #include <format>
 #include <string_view>
 #include <iostream>
@@ -61,6 +62,22 @@ inline void LogMessage(const LogLevel& level, std::string_view text) {
 template<typename ...Args>
 inline void LogMessage(const LogLevel& level, std::string_view text, Args... args){
     LogMessage(level, std::vformat(text, std::make_format_args(args...)));
+}
+
+inline std::string UUIDToString(UUID& uuid) {
+    constexpr char hex[] = "0123456789abcdef";
+
+    std::string result(36, '-');
+
+    for (std::size_t i = 0, j = 0; i < uuid.size(); ++i)
+    {
+        if (i == 4 || i == 6 || i == 8 || i == 10)
+            ++j;
+
+        result[j++] = hex[uuid[i] >> 4];
+        result[j++] = hex[uuid[i] & 0x0F];
+    }
+    return result;
 }
 
 }

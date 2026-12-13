@@ -85,6 +85,8 @@ public:
 
         /** @brief Listening port and connection pool size. */
         int port, poolsize;
+
+        bool isOnlineMode;
     };
 
     /**
@@ -185,20 +187,9 @@ template<typename Version>
 class NetworkManager {
 public:
 
-    /**
-     * @brief Constructs a NetworkManager.
-     *
-     * Initializes the underlying NetworkCore and starts networking
-     * with the supplied settings.
-     *
-     * @param settings Network configuration settings.
-     *
-     * @throws NetworkCore::NetworkException If network initialization fails.
-     */
-    NetworkManager(NetworkCore::NetworkSettings settings)
+    NetworkManager()
         : m_networkCore(&NetworkManager<Version>::CallPacket)
     {
-        THROW_IF_MESSAGE(m_networkCore.Start(settings), "Failed to load network");
     }
 
     /**
@@ -249,7 +240,7 @@ public:
      *
      * @return Constant reference to the NetworkCore instance.
      */
-    const NetworkCore& GetCore() const {
+    inline NetworkCore& GetCore() {
         return m_networkCore;
     }
 
@@ -290,7 +281,7 @@ inline StatusCode NetworkCore::SendPacket(P& packet, int fd, bool isQueued) {
     // Insert packet ID.
     encoder.EncodeVarInt(packet.id);
 
-    RETURN_IF_MESSAGE(packet.Encode(packet, encoder), "Unable to encode packet");
+    RETURN_IF_MESSAGE(packet.Encode(encoder), "Unable to encode packet");
 
     // Insert Length of the packet at the beginning.
     encoder.FinishFrame();

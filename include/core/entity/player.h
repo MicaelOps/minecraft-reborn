@@ -2,7 +2,7 @@
 #ifndef PLAYER_H
 #define PLAYER_H
 
-#include "utils/macroes.h"
+#include "utils/macros.h"
 #include "utils/minecrafttypes.h"
 #include <string>
 #include <string_view>
@@ -18,6 +18,11 @@ namespace Minecraft {
 class MINECRAFT_API Player {
 
 public:
+
+    // Cape & Skin Information
+    struct MINECRAFT_API Properties {
+
+    };
 
     /**
      * @brief Constructs a Player instance.

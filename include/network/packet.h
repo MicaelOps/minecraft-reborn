@@ -48,43 +48,19 @@ struct Packet {
     UniversalPacketName m_name;
 };
 
-/**
- * @brief Concept defining the requirements for a valid packet definition.
- *
- * A packet definition must be default-initializable and provide:
- * - A static packet identifier.
- * - A static protocol version.
- * - A static universal packet name.
- * - A static Handle function.
- * - A static Decode function.
- * - A static Encode function.
- *
- * @tparam P Packet type being validated.
- */
 template<typename P>
 concept PacketDefinition =
     std::default_initializable<P> &&
-    requires {
+    requires(P& p, ConnectionContext* ctx, NetworkCore* core,
+             Network::PacketDecoder& dec, Network::PacketEncoder& enc) {
         typename std::integral_constant<size_t, P::id>;
         typename std::integral_constant<size_t, P::version>;
         typename std::integral_constant<UniversalPacketName, P::name>;
 
-        requires std::same_as<
-            decltype(&P::Handle),
-            StatusCode(*)(P&, ConnectionContext*, NetworkCore*)
-        >;
-
-        requires std::same_as<
-            decltype(&P::Decode),
-            StatusCode(*)(P&, Network::PacketDecoder&)
-        >;
-
-        requires std::same_as<
-            decltype(&P::Encode),
-            StatusCode(*)(P&, Network::PacketEncoder&)
-        >;
+        { p.Handle(ctx, core) } -> std::same_as<StatusCode>;
+        { p.Decode(dec) }       -> std::same_as<StatusCode>;
+        { p.Encode(enc) }       -> std::same_as<StatusCode>;
     };
-
 /**
  * @brief Generates a packet registration entry for a packet type.
  *
@@ -108,7 +84,7 @@ inline constexpr Packet generate_packet{
         // TODO: Insert this line in an appropriate place. Feels out of place to have network logic here.
         context->expectedPacket = NONE;
 
-        RETURN_IF_MESSAGE(P::Decode(packet, decoder), "Packet did not like the values it received");
+        RETURN_IF_MESSAGE(packet.Decode(decoder), "Packet did not like the values it received");
 
         // Corrupted message detected.
         if (!decoder.ok()) {
@@ -116,7 +92,7 @@ inline constexpr Packet generate_packet{
             return STATUS_CODE_FAILURE;
         }
 
-        RETURN_IF_MESSAGE(P::Handle(packet, context, networkCore), "Unable to process packet");
+        RETURN_IF_MESSAGE(packet.Handle(context, networkCore), "Unable to process packet");
 
         return STATUS_CODE_SUCCESS;
     },

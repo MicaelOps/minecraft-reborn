@@ -1,7 +1,7 @@
 #ifndef PROCESSOR_H
 #define PROCESSOR_H
 
-#include "core/player.h"
+#include "core/entity/player.h"
 
 #include <memory>
 #include <vector>
