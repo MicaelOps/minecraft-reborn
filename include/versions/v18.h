@@ -9,6 +9,7 @@
 #include "utils/minecrafttypes.h"
 #include "utils/statuscode.h"
 #include "utils/utils.h"
+#include "versions/modern/modern_packets.h"
 
 #include <cstdint>
 #include <string>
@@ -246,8 +247,12 @@ struct EncryptionRequestPacket {
 }
 
 namespace Versions {
-    using V1_20_6_VERSION = Network::SinglePacketVersionList<
-        766,
+
+struct V_20_6 {
+    
+    static constexpr size_t VERSION_NUMBER = 766;
+
+    using PacketList = Network::ModernPacketList<
         Packets::HandshakePacket,
         Packets::PingPongPacket,
         Packets::StatusResponsePacket,
@@ -255,6 +260,8 @@ namespace Versions {
         Packets::LoginSuccessPacket,
         Packets::LoginAcknowledgementPacket
     >;
+};
+
 }
 
 }

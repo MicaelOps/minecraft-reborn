@@ -2,13 +2,14 @@
 #ifndef PACKET_HEADER_H
 #define PACKET_HEADER_H
 
+#include "network/packet/packettraits.h"
 #include "network/datavars_processor.h"
 #include "network/network.h"
 #include "network/network_data.h"
 #include "utils/statuscode.h"
 #include "utils/utils.h"
 
-#include <concepts>
+#include <array>
 #include <cstddef>
 
 namespace Minecraft {
@@ -48,19 +49,41 @@ struct Packet {
     UniversalPacketName m_name;
 };
 
-template<typename P>
-concept PacketDefinition =
-    std::default_initializable<P> &&
-    requires(P& p, ConnectionContext* ctx, NetworkCore* core,
-             Network::PacketDecoder& dec, Network::PacketEncoder& enc) {
-        typename std::integral_constant<size_t, P::id>;
-        typename std::integral_constant<size_t, P::version>;
-        typename std::integral_constant<UniversalPacketName, P::name>;
+struct InvalidPacket {
+    static constexpr uint32_t id = 99;
+    static constexpr uint32_t version = 766;
+    static constexpr UniversalPacketName name = LOGIN_START_REQUEST;
 
-        { p.Handle(ctx, core) } -> std::same_as<StatusCode>;
-        { p.Decode(dec) }       -> std::same_as<StatusCode>;
-        { p.Encode(enc) }       -> std::same_as<StatusCode>;
-    };
+    std::string playerName;
+    UUID uuid;
+
+    StatusCode Decode(Network::PacketDecoder& decoder) {
+        playerName = decoder.readString(16);
+        uuid = decoder.readUUID();
+        return STATUS_CODE_SUCCESS;
+    }
+
+    StatusCode Encode(Network::PacketEncoder& encoder) {
+        return STATUS_CODE_SUCCESS;
+    }
+
+    StatusCode Handle(ConnectionContext* context, Network::NetworkCore* networkCore) {
+
+        if (Server::Instance()->GetSettings().onlineMode) {
+
+        } else {
+            LogMessage(LOG_TYPE_INFO, std::format("Login attempt, {} ({})", playerName, UUIDToString(uuid)));
+
+            Player::Properties skinProperties;
+            LoginSuccessPacket packet{playerName, uuid, skinProperties};
+            context->expectedPacket = LOGIN_ACKNOWLEDGE;
+            return networkCore->SendPacket(packet, context->fd, true);
+        }
+
+        return STATUS_CODE_SUCCESS;
+    }
+};
+
 /**
  * @brief Generates a packet registration entry for a packet type.
  *
@@ -99,61 +122,6 @@ inline constexpr Packet generate_packet{
     P::id,
     P::version,
     P::name
-};
-
-/**
- * @brief Stores packet definitions for a single protocol version.
- *
- * Provides packet registration and lookup functionality for a
- * specific Minecraft protocol version.
- *
- * @tparam Version Protocol version represented by this list.
- * @tparam PacketTypes Packet definitions registered for this version.
- */
-template<size_t Version = 0, PacketDefinition ...PacketTypes>
-struct SinglePacketVersionList {
-
-    /** @brief Protocol version represented by this packet list. */
-    static constexpr size_t VERSION = Version;
-
-    /** @brief Registered packets belonging to this protocol version. */
-    static inline std::array<Packet, sizeof...(PacketTypes)> PACKETS{
-        generate_packet<PacketTypes>...
-    };
-
-    /**
-     * @brief Finds a packet by its identifier.
-     *
-     * @param id Packet identifier.
-     * @param packetVersion Protocol version to search for.
-     *
-     * @return Pointer to the matching packet, or nullptr if not found.
-     */
-    static constexpr Packet* Find(std::size_t id, std::size_t packetVersion) {
-        return id < PACKETS.size() ? &PACKETS[id] : nullptr;
-    }
-
-    /**
-     * @brief Finds a packet by its universal name and identifier.
-     *
-     * @param name Universal packet name.
-     * @param id Packet identifier.
-     * @param packetVersion Protocol version to search for.
-     *
-     * @return Pointer to the matching packet, or nullptr if not found.
-     */
-    static constexpr Packet* Find(
-        UniversalPacketName name,
-        std::size_t id,
-        std::size_t packetVersion
-    ) {
-        for (auto& packet : PACKETS) {
-            if (packet.m_name == name && packet.m_id == id)
-                return &packet;
-        }
-
-        return nullptr;
-    }
 };
 
 /**
