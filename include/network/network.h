@@ -6,6 +6,7 @@
 #include "network/memorypool_allocator.h"
 
 #include "network/network_data.h"
+#include "network/packet/packet.h"
 #include "utils/statuscode.h"
 #include "utils/utils.h"
 
@@ -119,7 +120,7 @@ public:
      * Initializes networking using the supplied settings.
      *
      * @param settings Network configuration settings.
-     *
+     *networkCore
      * @return Status code indicating whether initialization succeeded.
      */
     StatusCode Start(NetworkCore::NetworkSettings settings);
@@ -205,12 +206,7 @@ public:
      *
      * @return Status code indicating the result of packet dispatching.
      */
-    static StatusCode CallPacket(
-        PacketDecoder& packetDecoder,
-        ConnectionContext* context,
-        NetworkCore* networkCore,
-        bool nameLookup
-    ) {
+    static StatusCode CallPacket(PacketDecoder& packetDecoder, ConnectionContext* context, NetworkCore* networkCore, bool nameLookup) {
 
         const auto packetID = packetDecoder.readVarInt();
 
@@ -219,9 +215,7 @@ public:
             packetID, nameLookup));
 
         // TODO: Cache the protocol version to allow multi version.
-        const auto* pPacket = nameLookup
-            ? Version::Find(context->expectedPacket, packetID, Version::VERSION)
-            : Version::Find(packetID, Version::VERSION);
+        const Packet* pPacket = Version::PacketList::FindPacket(context->m_userConnection->m_status, packetID, INBOUND);
 
         if (!pPacket) {
             DEBUG_ONLY(LogMessage(LOG_TYPE_INFO, "Unable to find packet"));

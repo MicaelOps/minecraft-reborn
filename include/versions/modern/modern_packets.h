@@ -1,9 +1,13 @@
 #ifndef MODERN_PACKETS_H
 #define MODERN_PACKETS_H
 
+#include "network/packet/packet.h"
 #include "network/packet/packet_utils.h"
+#include "utils/statuscode.h"
 
 #include <array>
+#include <cassert>
+#include <cstdint>
 namespace Minecraft {
 
 namespace Network {
@@ -11,16 +15,38 @@ namespace Network {
 template<PacketDefinition... packets>
 struct ModernPacketList {
 
-    static constexpr std::array<Packet, 1> HANDSHAKE_PACKET_LIST = LoadList<1>(0);
+    static inline constinit std::array<PacketPair, 1> HANDSHAKE_PACKET_LIST = LoadList<1,0>();
 
-    static constexpr std::array<Packet, 4> STATUS_PACKET_LIST = LoadList<4>(1);
+    static inline constinit std::array<PacketPair, 4> STATUS_PACKET_LIST = LoadList<4,1>();
 
-    static constexpr std::array<Packet, 9> LOGIN_PACKET_LIST = LoadList<9>(2);
+    static inline constinit std::array<PacketPair, 9> LOGIN_PACKET_LIST = LoadList<9,2>();
 
-    static constexpr std::array<Packet, 29> CONFIGURATION_PACKET_LIST = LoadList<29>(3);
+    static inline constinit std::array<PacketPair, 29> CONFIGURATION_PACKET_LIST = LoadList<29,3>();
 
-    static constexpr std::array<Packet, 211> PLAY_PACKET_LIST = LoadList<211>(4);
+    static inline constinit std::array<PacketPair, 211> PLAY_PACKET_LIST = LoadList<211,4>();
 
+    static constexpr std::array<std::span<PacketPair>, 5> PACKET_LISTS{
+        HANDSHAKE_PACKET_LIST,
+        STATUS_PACKET_LIST,
+        LOGIN_PACKET_LIST,
+        CONFIGURATION_PACKET_LIST,
+        PLAY_PACKET_LIST,
+    };
+
+    static constexpr StatusCode FindPacketById(std::size_t status, std::uint8_t id, PacketDirection direction, Packet*& packetOut) {
+
+        if (status >= PACKET_LISTS.size())
+            return STATUS_CODE_OUT_OF_BOUNDS;
+
+        const auto packetList = PACKET_LISTS[status];
+
+        if (id >= packetList.size())
+            return STATUS_CODE_OUT_OF_BOUNDS;
+
+        packetOut = direction == INBOUND ? &packetList[id].first : &packetList[id].second;
+        
+        return STATUS_CODE_SUCCESS;
+    }
 };
 
 }

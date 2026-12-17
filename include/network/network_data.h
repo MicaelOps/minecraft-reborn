@@ -1,28 +1,18 @@
 #ifndef NETWORK_DATA_H
 #define NETWORK_DATA_H
 
-#include <cstdint>
+#include "network/packet/packetnames.h"
+#include "utils/minecrafttypes.h"
 #include <cstring>
 
 namespace Minecraft {
 
-/**
- *  @brief  Universal serverbound packets name from all versions.
- */
-enum UniversalPacketName : uint8_t {
-    STATUS_REQUEST_OR_PING_REQUEST, // Sometimes they skip status request.
-    LOGIN_START_REQUEST,
-    LOGIN_ACKNOWLEDGE,
-    LOGIN_SUCCESS,
-    ENCRYPT_REQUEST,
-    NONE,
-    HANDSHAKE
-};
+namespace Network {
 
 /**
- *  @brief  State of the client connection; 
+ *  @brief  io_uring operation identifiers. 
  */
-enum CONTEXT_STATE : uint8_t {
+enum ContextState : uint8_t {
     ACCEPT_TAG,
     RECEIVE_TAG,
     SEND_TAG,
@@ -30,13 +20,44 @@ enum CONTEXT_STATE : uint8_t {
 };
 
 /**
+ *  @brief  State of the client connection; 
+ */
+enum UniversalPacketStatus : uint8_t {
+    HANDSHAKE,
+    STATUS,
+    LOGIN,
+    CONFIGURATION,
+    PLAY
+};
+
+
+/**
+ *  @brief  Representation of a client connection.
+ */
+struct Connection {
+
+    UniversalPacketName m_expectedPacket{NONE_PACKET_NAME};
+    UniversalPacketStatus m_status{HANDSHAKE};
+
+    // UUID of the user.
+    UUID m_uuid;
+
+    // Client's socket file descriptor.
+    int m_fd{-1};
+
+    // Memory Pool variable
+    bool inUse{false};
+};
+
+/**
  *  @brief  Represents the context of a client connection.
  */
 struct ConnectionContext {
 
+    Connection* m_userConnection{nullptr};
+
     // State Control
-    CONTEXT_STATE tag{ACCEPT_TAG};
-    UniversalPacketName expectedPacket{NONE};
+    ContextState tag{ACCEPT_TAG};
 
     // A packet wants to reuse the context to perform another send.
     bool doNotRecycle{false};
@@ -45,8 +66,6 @@ struct ConnectionContext {
     char data[1024];
     uint32_t size{1024};
 
-    // Identifiers
-    char uuid[16];
     int fd{-1};
 
     // Memory Pool variable
@@ -56,13 +75,13 @@ struct ConnectionContext {
     {
         // TODO: Determine which member variables need to be resetted.
         memset(data, 0, 1024);
-        memset(uuid, 0, 16);
-        expectedPacket = NONE;
         fd = -1;
         size = 1024;
         tag = RECEIVE_TAG;
     }
 };
+
+}
 
 }
 

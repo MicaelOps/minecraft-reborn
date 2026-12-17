@@ -8,14 +8,22 @@ namespace Minecraft {
 
 namespace Network {
 
-template<size_t arraySize, PacketDefinition auto... Packets>
-static constexpr std::array<Packet, arraySize> LoadList(size_t packetStatusType) {
+template<size_t ArraySize, size_t PacketStatus, PacketDefinition... Packets>
+static constexpr std::array<PacketPair, ArraySize> LoadList() {
     
-    std::array<Packet, arraySize> outputArray{};
+    std::array<PacketPair, ArraySize> outputArray{};
 
-    ([&]<PacketDefinition P>() {
-        outputArray[P::m_id] == generate_packet<P>;
-    }.template operator()<Packets>(), ...);
+    ([&] {
+        if constexpr (PacketStatus == Packets::PacketType) {
+            static_assert(Packets::id < ArraySize, "packet ID out of range");
+
+            if constexpr (Packets::direction == INBOUND)
+                outputArray[Packets::id].first = generate_packet<Packets>;
+            else
+                outputArray[Packets::id].second = generate_packet<Packets>;
+        }
+
+    }(), ...);
 
     return outputArray;
 }
