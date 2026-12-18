@@ -98,21 +98,8 @@ public:
     explicit NetworkCore(ReadPacketFn readFn)
         : m_readPacketFn(readFn) {}
 
-    /**
-     * @brief Sends a packet to a connection.
-     *
-     * Encodes the supplied packet, adds its packet ID and frame length,
-     * then sends it through the network core.
-     *
-     * @tparam P Packet type.
-     * @param packet Packet instance to send.
-     * @param fd File descriptor of the target connection.
-     * @param isQueued Whether the packet should be queued for transmission.
-     *
-     * @return Status code indicating the result of the operation.
-     */
     template<typename P>
-    StatusCode SendPacket(P& packet, int fd, bool isQueued = false);
+    StatusCode SendPacket(P& packet, Connection* userConnection, bool isQueued = false);
 
     /**
      * @brief Starts the network core.
@@ -199,7 +186,7 @@ public:
      * Reads the packet ID, searches for its corresponding packet
      * definition and invokes the registered packet handler.
      *
-     * @param packetDecoder Decoder containing the incoming packet.
+     * @param packetDecoder Decoder containing the incoming packet.S::Ins
      * @param context Connection context associated with the packet.
      * @param networkCore Network core responsible for networking.
      * @param nameLookup Whether to perform state-specific packet lookup.
@@ -211,15 +198,22 @@ public:
         const auto packetID = packetDecoder.readVarInt();
 
         DEBUG_ONLY(LogMessage(LOG_TYPE_INFO,
-            "Packet with id {} arrived. Name lookup: {}",
-            packetID, nameLookup));
+            "Packet with id {} arrived. Name lookup: {} Connection Status: {}",
+            packetID, nameLookup, static_cast<int>(context->m_userConnection->m_status)));
 
         // TODO: Cache the protocol version to allow multi version.
-        const Packet* pPacket = Version::PacketList::FindPacket(context->m_userConnection->m_status, packetID, INBOUND);
+        const Packet* pPacket;
+
+        RETURN_IF_MESSAGE(Version::PacketList::FindPacketById(context->m_userConnection->m_status, packetID, INBOUND, pPacket), "Unable to perform packet lookup");
 
         if (!pPacket) {
             DEBUG_ONLY(LogMessage(LOG_TYPE_INFO, "Unable to find packet"));
             return STATUS_CODE_NOT_FOUND;
+        }
+
+        if(nameLookup && pPacket->m_name != context->m_userConnection->m_expectedPacket){
+            DEBUG_ONLY(LogMessage(LOG_TYPE_INFO, "Received unexpected packet."));
+            return STATUS_CODE_INVALID_PACKET;
         }
 
         DEBUG_ONLY(LogMessage(LOG_TYPE_INFO,
@@ -244,21 +238,9 @@ private:
     NetworkCore m_networkCore;
 };
 
-/**
- * @brief Sends a packet through the network core.
- *
- * Acquires a connection context, encodes the packet, inserts its packet ID
- * and frame length, and delegates transmission to the internal SendPacket.
- *
- * @tparam P Packet type being transmitted.
- * @param packet Packet instance to encode and send.
- * @param fd Target connection file descriptor.
- * @param isQueued Whether the packet should be queued.
- *
- * @return Status code indicating the result of the operation.
- */
+
 template<typename P>
-inline StatusCode NetworkCore::SendPacket(P& packet, int fd, bool isQueued) {
+inline StatusCode NetworkCore::SendPacket(P& packet, Connection* userConnection, bool isQueued) {
 
     ConnectionContext* sendCtx;
 
@@ -267,10 +249,10 @@ inline StatusCode NetworkCore::SendPacket(P& packet, int fd, bool isQueued) {
         return STATUS_CODE_FAILURE;
     }
 
-    sendCtx->fd = fd;
+    sendCtx->m_userConnection = userConnection;
 
     // TODO: Allow custom size buffers.
-    PacketEncoder encoder{sendCtx->data, sendCtx->size};
+    PacketEncoder encoder{sendCtx->data, sendCtx->originalSize};
 
     // Insert packet ID.
     encoder.EncodeVarInt(packet.id);

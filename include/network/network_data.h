@@ -1,7 +1,7 @@
 #ifndef NETWORK_DATA_H
 #define NETWORK_DATA_H
 
-#include "network/packet/packetnames.h"
+#include "network/packet/universal_packet_info.h"
 #include "utils/minecrafttypes.h"
 #include <cstring>
 
@@ -18,18 +18,6 @@ enum ContextState : uint8_t {
     SEND_TAG,
     DISCONNECT_TAG
 };
-
-/**
- *  @brief  State of the client connection; 
- */
-enum UniversalPacketStatus : uint8_t {
-    HANDSHAKE,
-    STATUS,
-    LOGIN,
-    CONFIGURATION,
-    PLAY
-};
-
 
 /**
  *  @brief  Representation of a client connection.
@@ -64,9 +52,10 @@ struct ConnectionContext {
     
     // Data buffer
     char data[1024];
+
     uint32_t size{1024};
 
-    int fd{-1};
+    const uint16_t originalSize{1024};
 
     // Memory Pool variable
     bool inUse{false};
@@ -74,9 +63,8 @@ struct ConnectionContext {
     void reset()
     {
         // TODO: Determine which member variables need to be resetted.
-        memset(data, 0, 1024);
-        fd = -1;
-        size = 1024;
+        memset(data, 0, originalSize);
+        size = originalSize;
         tag = RECEIVE_TAG;
     }
 };

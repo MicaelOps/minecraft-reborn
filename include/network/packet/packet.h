@@ -17,7 +17,8 @@ namespace Network {
 
 enum PacketDirection : uint8_t {
     INBOUND,
-    OUTBOUT
+    OUTBOUND,
+    BOTH // Packets that share the same struct.
 };
 
 class NetworkCore;
@@ -62,6 +63,7 @@ struct InvalidPacket {
     static constexpr uint32_t id = 99;
     static constexpr uint32_t version = 99;
     static constexpr UniversalPacketName name = INVALID_PACKET_NAME;
+    static constexpr PacketDirection direction = BOTH;
 
     StatusCode Decode(Network::PacketDecoder& decoder) {
         return STATUS_CODE_SUCCESS;
@@ -72,6 +74,7 @@ struct InvalidPacket {
     }
 
     StatusCode Handle(ConnectionContext* context, Network::NetworkCore* networkCore) {
+        DEBUG_ONLY(LogMessage(LOG_TYPE_INFO, "Invalid packet called"));
         return STATUS_CODE_SUCCESS;
     }
 };

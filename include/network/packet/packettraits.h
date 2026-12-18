@@ -5,6 +5,7 @@
 #include "network/packet/packet.h"
 
 #include <concepts>
+#include <type_traits>
 
 namespace Minecraft {
 
@@ -19,6 +20,7 @@ concept PacketDefinition =
         typename std::integral_constant<size_t, P::version>;
         typename std::integral_constant<UniversalPacketName, P::name>;
         typename std::integral_constant<PacketDirection, P::direction>;
+        typename std::integral_constant<uint8_t, P::status_type>;
 
         { p.Handle(ctx, core) } -> std::same_as<StatusCode>;
         { p.Decode(dec) }       -> std::same_as<StatusCode>;

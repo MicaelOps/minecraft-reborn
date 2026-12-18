@@ -6,6 +6,9 @@ Specify your versions  using templates and build it to your liking.
 
 My delusional goal is for this project to be as popular as spigot and well known for its high performance for serious projects.
 
+18/12/26
+- Changed the packet system to allow a clear separation of inbound & outbound packets, multiple packet types.
+
 13/12/26
 - Reached a significant milestep, finished the ping system and offline log in, now its time to address world generation and tick processing.
 - I also need to make the packet system truly versatile for every version without giving up its compile-time magic.

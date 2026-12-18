@@ -21,10 +21,12 @@ StatusCode NetworkCore::SendReceive(ConnectionContext* context) {
     context->tag = RECEIVE_TAG;
 
     io_uring_sqe *sqe = io_uring_get_sqe(m_ring);
-    io_uring_prep_recv(sqe, context->fd, context->data, context->size, 0);
+    io_uring_prep_recv(sqe, context->m_userConnection->m_fd, context->data, context->size, 0);
     io_uring_sqe_set_data(sqe, context);
 
-    DEBUG_ONLY(LogMessage(LOG_TYPE_INFO,  "Sending a receive with tag: {} expectedPacket: {} fd: {}",static_cast<int>(context->tag) , static_cast<int>(context->expectedPacket), context->fd));
+    DEBUG_ONLY(LogMessage(LOG_TYPE_INFO,  "Sending a receive with tag: {} expectedPacket: {} fd: {}",static_cast<int>(context->tag),
+        static_cast<int>(context->m_userConnection->m_expectedPacket), context->m_userConnection->m_fd));
+
     return io_uring_submit(m_ring) >= 0 ? STATUS_CODE_SUCCESS : STATUS_CODE_FAILURE;
 }
 
@@ -33,7 +35,7 @@ StatusCode NetworkCore::SendPacket(PacketEncoder& encoder, ConnectionContext* co
     context->tag = SEND_TAG;
     
     io_uring_sqe *sqe = io_uring_get_sqe(m_ring);
-    io_uring_prep_send(sqe,  context->fd, encoder.GetData(), encoder.GetSize(), MSG_NOSIGNAL);
+    io_uring_prep_send(sqe,  context->m_userConnection->m_fd, encoder.GetData(), encoder.GetSize(), MSG_NOSIGNAL);
     io_uring_sqe_set_data(sqe, context);
 
     DEBUG_ONLY(LogMessage(LOG_TYPE_INFO,  "sent a packet size {}", encoder.GetSize()));
@@ -68,6 +70,8 @@ void NetworkCore::NetworkWorker(int listen_fd) {
 
     LogMessage(LOG_TYPE_INFO, "Listening....");
     
+    MemoryPool<Connection, 1000> connectionsPool;
+
     m_ring = &ring;
 
     for(;;) {
@@ -87,16 +91,21 @@ void NetworkCore::NetworkWorker(int listen_fd) {
         const auto cqeRes = cqe->res;
         const auto cqeFlags = cqe->flags;
 
-        DEBUG_ONLY(LogMessage(LOG_TYPE_INFO, "CQE tag={} res={} flags={} fd={}", static_cast<int>(context->tag), cqe->res, cqe->flags, context->fd));
+        DEBUG_ONLY(LogMessage(LOG_TYPE_INFO, "CQE tag={} res={} flags={} fd={}", static_cast<int>(context->tag), cqe->res, cqe->flags, context->tag == ACCEPT_TAG ? cqeRes : context->m_userConnection->m_fd));
 
         io_uring_cqe_seen(&ring, cqe);
 
         const auto closeConnection = [&](ConnectionContext* disconnectContext) {
-            if (m_connections.erase(disconnectContext->fd)) {
+
+            const auto fd = disconnectContext->m_userConnection->m_fd;
+            
+            // TODO: Delete connections from worlds.
+            if (m_connections.erase(fd)) {
                 DEBUG_ONLY(LogMessage(LOG_TYPE_INFO, "Closing connection."));
-                shutdown(disconnectContext->fd, SHUT_RDWR);
-                close(disconnectContext->fd);
+                shutdown(fd, SHUT_RDWR);
+                close(fd);
             }
+
             if (oldTag != ACCEPT_TAG) {
                 disconnectContext->reset();
                 m_pool.returnContext(disconnectContext);
@@ -107,21 +116,32 @@ void NetworkCore::NetworkWorker(int listen_fd) {
 
             if (cqeRes >= 0) {
                 
+                Connection* userConnection = nullptr;
                 ConnectionContext* recvCtx = nullptr;
                 
+                const bool successRecvCtx = m_pool.AcquireContext(recvCtx);
+                const bool successUserCtx = connectionsPool.AcquireContext(userConnection);
+
                 // Generate the read context for this connection.
-                if (m_pool.AcquireContext(recvCtx)) {
+                if (successUserCtx && successRecvCtx) {
 
                     m_connections.emplace(cqeRes);
                 
-                    recvCtx->fd = cqeRes;
-                    recvCtx->expectedPacket = NONE;
+                    userConnection->m_fd = cqeRes;
+                    recvCtx->m_userConnection = userConnection;
                 
                     SendReceive(recvCtx);
+
                 } else {
+
+                    if(successRecvCtx)
+                        m_pool.returnContext(recvCtx);
+
+                    if(successUserCtx)
+                        connectionsPool.returnContext(userConnection);
+
                     close(cqeRes);
                     LogMessage(LOG_TYPE_ERROR, "Unable to acquire context for a new connection.");
-
                 }
             }
 
@@ -173,7 +193,7 @@ void NetworkCore::NetworkWorker(int listen_fd) {
                 // No real use yet.
                 const int length = decoder.readVarInt();
 
-                if (!decoder.ok() || STATUS_CODE_SUCCESS != m_readPacketFn(decoder, context, this, context->expectedPacket != NONE))
+                if (!decoder.ok() || STATUS_CODE_SUCCESS != m_readPacketFn(decoder, context, this, context->m_userConnection->m_expectedPacket != NONE_PACKET_NAME))
                 {
                     DEBUG_ONLY(LogMessage(LOG_TYPE_ERROR, "Unable to read packet"));
                     context->tag = DISCONNECT_TAG;
@@ -182,7 +202,7 @@ void NetworkCore::NetworkWorker(int listen_fd) {
 
                 bytesConsumed+=decoder.position();
                 
-                DEBUG_ONLY(LogMessage(LOG_TYPE_ERROR, "Bytes consumed {}", decoder.position()));
+                DEBUG_ONLY(LogMessage(LOG_TYPE_INFO, "Bytes consumed {}", decoder.position()));
             }
         }
 
@@ -192,8 +212,7 @@ void NetworkCore::NetworkWorker(int listen_fd) {
         }
 
         // Clear buffer
-        memset(context->data, 0, 1024);
-        context->size = 1024;
+        memset(context->data, 0, context->originalSize);
 
         SendReceive(context);
     }

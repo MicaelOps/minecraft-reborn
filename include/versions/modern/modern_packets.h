@@ -12,20 +12,20 @@ namespace Minecraft {
 
 namespace Network {
 
-template<PacketDefinition... packets>
+template<PacketDefinition... Packets>
 struct ModernPacketList {
 
-    static inline constinit std::array<PacketPair, 1> HANDSHAKE_PACKET_LIST = LoadList<1,0>();
+    static constexpr std::array<PacketPair, 1> HANDSHAKE_PACKET_LIST = LoadList<1,0,Packets...>();
 
-    static inline constinit std::array<PacketPair, 4> STATUS_PACKET_LIST = LoadList<4,1>();
+    static constexpr std::array<PacketPair, 4> STATUS_PACKET_LIST = LoadList<4,1,Packets...>();
 
-    static inline constinit std::array<PacketPair, 9> LOGIN_PACKET_LIST = LoadList<9,2>();
+    static constexpr std::array<PacketPair, 9> LOGIN_PACKET_LIST = LoadList<9,2,Packets...>();
 
-    static inline constinit std::array<PacketPair, 29> CONFIGURATION_PACKET_LIST = LoadList<29,3>();
+    static constexpr std::array<PacketPair, 29> CONFIGURATION_PACKET_LIST = LoadList<29,3,Packets...>();
 
-    static inline constinit std::array<PacketPair, 211> PLAY_PACKET_LIST = LoadList<211,4>();
+    static constexpr std::array<PacketPair, 211> PLAY_PACKET_LIST = LoadList<211,4,Packets...>();
 
-    static constexpr std::array<std::span<PacketPair>, 5> PACKET_LISTS{
+    static constexpr std::array<std::span<const PacketPair>, 5> PACKET_LISTS{
         HANDSHAKE_PACKET_LIST,
         STATUS_PACKET_LIST,
         LOGIN_PACKET_LIST,
@@ -33,7 +33,7 @@ struct ModernPacketList {
         PLAY_PACKET_LIST,
     };
 
-    static constexpr StatusCode FindPacketById(std::size_t status, std::uint8_t id, PacketDirection direction, Packet*& packetOut) {
+    static constexpr StatusCode FindPacketById(std::size_t status, std::uint8_t id, PacketDirection direction, const Packet*& packetOut) {
 
         if (status >= PACKET_LISTS.size())
             return STATUS_CODE_OUT_OF_BOUNDS;

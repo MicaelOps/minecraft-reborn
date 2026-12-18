@@ -22,6 +22,17 @@ enum UniversalPacketName : uint8_t {
     HANDSHAKE_PACKET_NAME
 };
 
+/**
+ *  @brief  State of the client connection; 
+ */
+enum UniversalPacketStatus : uint8_t {
+    HANDSHAKE,
+    STATUS,
+    LOGIN,
+    CONFIGURATION,
+    PLAY
+};
+
 }
 
 }
