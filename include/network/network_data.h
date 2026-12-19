@@ -4,6 +4,7 @@
 #include "network/packet/universal_packet_info.h"
 #include "utils/minecrafttypes.h"
 #include <cstring>
+#include <vector>
 
 namespace Minecraft {
 
@@ -12,7 +13,7 @@ namespace Network {
 /**
  *  @brief  io_uring operation identifiers. 
  */
-enum ContextState : uint8_t {
+enum class ContextOpIdentifier : uint8_t {
     ACCEPT_TAG,
     RECEIVE_TAG,
     SEND_TAG,
@@ -24,8 +25,13 @@ enum ContextState : uint8_t {
  */
 struct Connection {
 
-    UniversalPacketName m_expectedPacket{NONE_PACKET_NAME};
-    UniversalPacketStatus m_status{HANDSHAKE};
+    UniversalPacketName m_expectedPacket{UniversalPacketName::NONE_PACKET_NAME};
+    UniversalPacketStatus m_status{UniversalPacketStatus::HANDSHAKE};
+
+    Connection()
+    {
+        pendingOperations.reserve(30);
+    }
 
     // UUID of the user.
     UUID m_uuid;
@@ -35,6 +41,18 @@ struct Connection {
 
     // Memory Pool variable
     bool inUse{false};
+
+    bool isDisconnecting{false};
+
+    std::vector<void*> pendingOperations;
+
+    void RemoveOperation(void* operation) {
+        std::erase(pendingOperations, operation);
+    }
+
+    void AddOperation(void* operation) {
+        pendingOperations.emplace_back(operation);
+    }
 };
 
 /**
@@ -44,8 +62,7 @@ struct ConnectionContext {
 
     Connection* m_userConnection{nullptr};
 
-    // State Control
-    ContextState tag{ACCEPT_TAG};
+    ContextOpIdentifier tag{ContextOpIdentifier::ACCEPT_TAG};
 
     // A packet wants to reuse the context to perform another send.
     bool doNotRecycle{false};
@@ -65,7 +82,7 @@ struct ConnectionContext {
         // TODO: Determine which member variables need to be resetted.
         memset(data, 0, originalSize);
         size = originalSize;
-        tag = RECEIVE_TAG;
+        tag = ContextOpIdentifier::RECEIVE_TAG;
     }
 };
 

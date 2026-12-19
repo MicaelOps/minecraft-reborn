@@ -118,10 +118,11 @@ private:
      * @brief Handles sending and receiving data for a connection.
      *
      * @param context Connection context to process.
+     * @param newCOntext If this is a new context that needs to be tracked or an already pre existing.
      *
      * @return Status code indicating the result of the operation.
      */
-    StatusCode SendReceive(ConnectionContext* context);
+    StatusCode SendReceive(ConnectionContext* context, bool newContext = false);
 
     /**
      * @brief Sends an encoded packet.
@@ -176,9 +177,7 @@ class NetworkManager {
 public:
 
     NetworkManager()
-        : m_networkCore(&NetworkManager<Version>::CallPacket)
-    {
-    }
+        : m_networkCore(&NetworkManager<Version>::CallPacket) {}
 
     /**
      * @brief Dispatches an incoming packet to its registered handler.
@@ -204,7 +203,7 @@ public:
         // TODO: Cache the protocol version to allow multi version.
         const Packet* pPacket;
 
-        RETURN_IF_MESSAGE(Version::PacketList::FindPacketById(context->m_userConnection->m_status, packetID, INBOUND, pPacket), "Unable to perform packet lookup");
+        RETURN_IF_MESSAGE(Version::PacketList::FindPacketById(static_cast<uint8_t>(context->m_userConnection->m_status), packetID, PacketDirection::INBOUND, pPacket), "Unable to perform packet lookup");
 
         if (!pPacket) {
             DEBUG_ONLY(LogMessage(LOG_TYPE_INFO, "Unable to find packet"));

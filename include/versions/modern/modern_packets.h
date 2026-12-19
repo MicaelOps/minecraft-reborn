@@ -33,7 +33,7 @@ struct ModernPacketList {
         PLAY_PACKET_LIST,
     };
 
-    static constexpr StatusCode FindPacketById(std::size_t status, std::uint8_t id, PacketDirection direction, const Packet*& packetOut) {
+    static constexpr StatusCode FindPacketById(uint8_t status, std::uint8_t id, PacketDirection direction, const Packet*& packetOut) {
 
         if (status >= PACKET_LISTS.size())
             return STATUS_CODE_OUT_OF_BOUNDS;
@@ -43,7 +43,7 @@ struct ModernPacketList {
         if (id >= packetList.size())
             return STATUS_CODE_OUT_OF_BOUNDS;
 
-        packetOut = direction == INBOUND ? &packetList[id].first : &packetList[id].second;
+        packetOut = direction == PacketDirection::INBOUND ? &packetList[id].first : &packetList[id].second;
         
         return STATUS_CODE_SUCCESS;
     }

@@ -1,13 +1,18 @@
 #ifndef V1_20_6_H
 #define V1_20_6_H
 
-
 #include "core/entity/player.h"
+#include "core/events/eventids.h"
 #include "network/network.h"
 #include "network/network_data.h"
 #include "network/packet/packet.h"
+#include "network/packet/universal_packet_info.h"
 #include "server.h"
+#include "utils/statuscode.h"
 #include "versions/modern/modern_packets.h"
+
+#include <functional>
+#include <glaze/glaze.hpp>
 
 namespace Minecraft {
 
@@ -15,51 +20,76 @@ namespace Packets {
 
 using namespace Minecraft::Network;
 
-struct StatusResponsePacket {
+struct StatusRequestAndResponsePacket {
     static constexpr uint32_t id = 0;
     static constexpr uint32_t version = 766;
-    static constexpr UniversalPacketName name = STATUS_REQUEST_OR_PING_REQUEST_PACKET_NAME;
-    static constexpr UniversalPacketStatus status_type = STATUS;
-    static constexpr PacketDirection direction = BOTH;
+    static constexpr UniversalPacketName name = UniversalPacketName::STATUS_REQUEST_OR_PING_REQUEST_PACKET_NAME;
+    static constexpr UniversalPacketStatus status_type = UniversalPacketStatus::STATUS;
+    static constexpr PacketDirection direction = PacketDirection::BOTH;
 
-    std::string_view m_response;
+    struct Version {
+        std::string name = "1.20.6";
+        int protocol = 766;
+    };
 
-    StatusResponsePacket() = default;
+    struct SimplePlayer {
+        std::string_view name;
+        std::string_view id;
+    };
 
-    StatusResponsePacket(std::string_view response)
-        : m_response(response) {}
+    struct Players {
+        int max = 30;
+        int online = 1;
+        std::vector<SimplePlayer> list;
+    };
+
+    struct ServerResponse {
+        Version version{};
+        Players players{};
+        std::string motd{};
+        std::string favicon{};
+        bool enforcesSecureChat = false;
+    };
+
+    ServerResponse m_response;
+
+    StatusRequestAndResponsePacket() = default;
 
     StatusCode Decode(Network::PacketDecoder& decoder) {
         return STATUS_CODE_SUCCESS;
     }
 
     StatusCode Encode(Network::PacketEncoder& encoder) {
-        encoder.EncodeString(m_response);
+        std::string json;
+
+        auto errorCtx = glz::write_json(m_response, json);
+
+        if (errorCtx)
+            return STATUS_CODE_FAILURE;
+
+        encoder.EncodeString(json);
         return STATUS_CODE_SUCCESS;
     }
 
     StatusCode Handle(ConnectionContext* context, Network::NetworkCore* networkCore) {
-        m_response = R"({
-            "version": {
-                "name": "1.20.6",
-                "protocol": 766
-            },
-            "players": {
-                "max": 30,
-                "online": 1,
-                "sample": [
-                    {
-                        "name": "omegalul",
-                        "id": "0541ed27-7595-4e6a-9101-6c07f879b7b5"
-                    }
-                ]
-            },
-            "description": {
-                "text": "textlul"
-            },
-            "favicon": "",
-            "enforcesSecureChat": false
-        })";
+        bool isCancelled = false;
+
+        auto& server = Server::Instance();
+
+        m_response.motd = server->GetSettings().motd;
+        m_response.favicon = server->GetSettings().favicon;
+        m_response.enforcesSecureChat = false;
+        
+        m_response.players.list.clear();
+
+        for(auto& players: server->GetAllPlayers()) {
+            m_response.players.list.emplace_back(players.GetName(), "");
+        }
+
+        server->CallEvent(Events::SERVER_PING_EVENT_ID, m_response.motd, m_response.favicon, m_response.players, isCancelled);
+        
+        if(isCancelled)
+            return STATUS_CODE_SUCCESS;
 
         return networkCore->SendPacket(*this, context->m_userConnection, true);
     }
@@ -69,9 +99,9 @@ struct HandshakePacket {
 
     static constexpr uint32_t id = 0;
     static constexpr uint32_t version = 766;
-    static constexpr UniversalPacketName name = Network::HANDSHAKE_PACKET_NAME;
-    static constexpr UniversalPacketStatus status_type = HANDSHAKE;
-    static constexpr PacketDirection direction = INBOUND;
+    static constexpr UniversalPacketName name = UniversalPacketName::HANDSHAKE_PACKET_NAME;
+    static constexpr UniversalPacketStatus status_type = UniversalPacketStatus::HANDSHAKE;
+    static constexpr PacketDirection direction = PacketDirection::INBOUND;
 
     static constexpr int STATUS_REQUEST_STATE = 1;
     static constexpr int LOGIN_REQUEST_STATE = 2;
@@ -96,13 +126,13 @@ struct HandshakePacket {
 
     StatusCode Handle(ConnectionContext* context, Network::NetworkCore* networkCore) {
         if (state == STATUS_REQUEST_STATE) {
-            context->m_userConnection->m_status = STATUS;
-            context->m_userConnection->m_expectedPacket = STATUS_REQUEST_OR_PING_REQUEST_PACKET_NAME;
+            context->m_userConnection->m_status = UniversalPacketStatus::STATUS;
+            context->m_userConnection->m_expectedPacket = UniversalPacketName::STATUS_REQUEST_OR_PING_REQUEST_PACKET_NAME;
             return STATUS_CODE_SUCCESS;
         }
         else if (state == LOGIN_REQUEST_STATE || state == TRANSFER_REQUEST_STATE) {
-            context->m_userConnection->m_status = LOGIN;
-            context->m_userConnection->m_expectedPacket = LOGIN_START_REQUEST_PACKET_NAME;
+            context->m_userConnection->m_status = UniversalPacketStatus::LOGIN;
+            context->m_userConnection->m_expectedPacket = UniversalPacketName::LOGIN_START_REQUEST_PACKET_NAME;
             return STATUS_CODE_SUCCESS;
         }
 
@@ -114,9 +144,9 @@ struct PingPongPacket {
 
     static constexpr uint32_t id = 1;
     static constexpr uint32_t version = 766;
-    static constexpr UniversalPacketName name = STATUS_REQUEST_OR_PING_REQUEST_PACKET_NAME;
-    static constexpr UniversalPacketStatus status_type = STATUS;
-    static constexpr PacketDirection direction = BOTH;
+    static constexpr UniversalPacketName name = UniversalPacketName::STATUS_REQUEST_OR_PING_REQUEST_PACKET_NAME;
+    static constexpr UniversalPacketStatus status_type = UniversalPacketStatus::STATUS;
+    static constexpr PacketDirection direction = PacketDirection::BOTH;
 
     int64_t ping{0};
 
@@ -132,7 +162,7 @@ struct PingPongPacket {
 
     StatusCode Handle(ConnectionContext* context, Network::NetworkCore* networkCore) {
         networkCore->SendPacket(*this, context->m_userConnection, false);
-        context->tag = DISCONNECT_TAG;
+        context->tag = ContextOpIdentifier::DISCONNECT_TAG;
         return STATUS_CODE_SUCCESS;
     }
 };
@@ -140,9 +170,9 @@ struct PingPongPacket {
 struct LoginSuccessPacket {
     static constexpr uint32_t id = 2;
     static constexpr uint32_t version = 766;
-    static constexpr UniversalPacketName name = LOGIN_SUCCESS_PACKET_NAME;
-    static constexpr UniversalPacketStatus status_type = LOGIN;
-    static constexpr PacketDirection direction = OUTBOUND;
+    static constexpr UniversalPacketName name = UniversalPacketName::LOGIN_SUCCESS_PACKET_NAME;
+    static constexpr UniversalPacketStatus status_type = UniversalPacketStatus::LOGIN;
+    static constexpr PacketDirection direction = PacketDirection::OUTBOUND;
 
     std::string_view m_playerName;
     UUID m_uuid;
@@ -173,7 +203,7 @@ struct LoginSuccessPacket {
 
     StatusCode Handle(ConnectionContext* context, Network::NetworkCore* networkCore) {
         DEBUG_ONLY(LogMessage(LOG_TYPE_INFO, "User logged in."));
-        context->m_userConnection->m_status = CONFIGURATION;
+        context->m_userConnection->m_status = UniversalPacketStatus::CONFIGURATION;
         return STATUS_CODE_SUCCESS;
     }
 };
@@ -181,9 +211,9 @@ struct LoginSuccessPacket {
 struct LoginAcknowledgementPacket {
     static constexpr uint32_t id = 3;
     static constexpr uint32_t version = 766;
-    static constexpr UniversalPacketName name = LOGIN_ACKNOWLEDGE_PACKET_NAME;
-    static constexpr UniversalPacketStatus status_type = LOGIN;
-    static constexpr PacketDirection direction = INBOUND;
+    static constexpr UniversalPacketName name = UniversalPacketName::LOGIN_ACKNOWLEDGE_PACKET_NAME;
+    static constexpr UniversalPacketStatus status_type = UniversalPacketStatus::LOGIN;
+    static constexpr PacketDirection direction = PacketDirection::INBOUND;
 
 
     StatusCode Decode(Network::PacketDecoder& decoder) {
@@ -203,9 +233,9 @@ struct LoginAcknowledgementPacket {
 struct LoginStartPacket {
     static constexpr uint32_t id = 0;
     static constexpr uint32_t version = 766;
-    static constexpr UniversalPacketName name = LOGIN_START_REQUEST_PACKET_NAME;
-    static constexpr UniversalPacketStatus status_type = LOGIN;
-    static constexpr PacketDirection direction = INBOUND;
+    static constexpr UniversalPacketName name = UniversalPacketName::LOGIN_START_REQUEST_PACKET_NAME;
+    static constexpr UniversalPacketStatus status_type = UniversalPacketStatus::LOGIN;
+    static constexpr PacketDirection direction = PacketDirection::INBOUND;
 
     std::string playerName;
     UUID uuid;
@@ -229,7 +259,7 @@ struct LoginStartPacket {
 
             Player::Properties skinProperties;
             LoginSuccessPacket packet{playerName, uuid, skinProperties};
-            context->m_userConnection->m_expectedPacket = LOGIN_ACKNOWLEDGE_PACKET_NAME;
+            context->m_userConnection->m_expectedPacket = UniversalPacketName::LOGIN_ACKNOWLEDGE_PACKET_NAME;
             return networkCore->SendPacket(packet, context->m_userConnection, true);
         }
 
@@ -240,9 +270,9 @@ struct LoginStartPacket {
 struct EncryptionRequestPacket {
     static constexpr uint32_t id = 1;
     static constexpr uint32_t version = 766;
-    static constexpr UniversalPacketName name = ENCRYPT_REQUEST_PACKET_NAME;
-    static constexpr UniversalPacketStatus status_type = LOGIN;
-    static constexpr PacketDirection direction = OUTBOUND;
+    static constexpr UniversalPacketName name = UniversalPacketName::ENCRYPT_REQUEST_PACKET_NAME;
+    static constexpr UniversalPacketStatus status_type = UniversalPacketStatus::LOGIN;
+    static constexpr PacketDirection direction = PacketDirection::OUTBOUND;
 
     StatusCode Decode(Network::PacketDecoder& decoder) {
         return STATUS_CODE_SUCCESS;
@@ -268,7 +298,7 @@ struct V1_20_6 {
     using PacketList = Network::ModernPacketList<
         Packets::HandshakePacket,
         Packets::PingPongPacket,
-        Packets::StatusResponsePacket,
+        Packets::StatusRequestAndResponsePacket,
         Packets::LoginStartPacket,
         Packets::LoginSuccessPacket,
         Packets::LoginAcknowledgementPacket

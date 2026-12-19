@@ -11,7 +11,7 @@ namespace Network {
 /**
  *  @brief  Universal serverbound packets name from all versions.
  */
-enum UniversalPacketName : uint8_t {
+enum class UniversalPacketName : uint8_t {
     STATUS_REQUEST_OR_PING_REQUEST_PACKET_NAME,
     LOGIN_START_REQUEST_PACKET_NAME,
     LOGIN_ACKNOWLEDGE_PACKET_NAME,
@@ -25,7 +25,7 @@ enum UniversalPacketName : uint8_t {
 /**
  *  @brief  State of the client connection; 
  */
-enum UniversalPacketStatus : uint8_t {
+enum class UniversalPacketStatus : uint8_t {
     HANDSHAKE,
     STATUS,
     LOGIN,

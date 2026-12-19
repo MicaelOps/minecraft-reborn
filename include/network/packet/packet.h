@@ -5,6 +5,7 @@
 
 #include "network/datavars_processor.h"
 #include "network/network_data.h"
+#include "network/packet/universal_packet_info.h"
 #include "utils/statuscode.h"
 #include "utils/utils.h"
 
@@ -15,7 +16,7 @@ namespace Minecraft {
 
 namespace Network {
 
-enum PacketDirection : uint8_t {
+enum class PacketDirection : uint8_t {
     INBOUND,
     OUTBOUND,
     BOTH // Packets that share the same struct.
@@ -62,8 +63,8 @@ using PacketPair = std::pair<Packet, Packet>;
 struct InvalidPacket {
     static constexpr uint32_t id = 99;
     static constexpr uint32_t version = 99;
-    static constexpr UniversalPacketName name = INVALID_PACKET_NAME;
-    static constexpr PacketDirection direction = BOTH;
+    static constexpr UniversalPacketName name = UniversalPacketName::INVALID_PACKET_NAME;
+    static constexpr PacketDirection direction = PacketDirection::BOTH;
 
     StatusCode Decode(Network::PacketDecoder& decoder) {
         return STATUS_CODE_SUCCESS;
@@ -86,7 +87,7 @@ inline constexpr Packet generate_packet{
         P packet;
 
         // TODO: Insert this line in an appropriate place. Feels out of place to have network logic here.
-        context->m_userConnection->m_expectedPacket = NONE_PACKET_NAME;
+        context->m_userConnection->m_expectedPacket = UniversalPacketName::NONE_PACKET_NAME;
 
         RETURN_IF_MESSAGE(packet.Decode(decoder), "Packet did not like the values it received");
 

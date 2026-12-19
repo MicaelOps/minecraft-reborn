@@ -69,7 +69,7 @@ struct LineEntry {
     /**
      * @brief Specifies the expected data type of a configuration entry.
      */
-    enum Type {
+    enum class Type {
         /** @brief Entry contains textual data. */
         TEXT,
 
@@ -110,12 +110,12 @@ inline bool ParseValue(
     int integerValue = -1;
 
     switch (type) {
-        case LineEntry::NUMBER:
+        case LineEntry::Type::NUMBER:
             std::from_chars(value.begin(), value.end(), integerValue);
             entry = integerValue;
             return false;
 
-        case LineEntry::TEXT:
+        case LineEntry::Type::TEXT:
             std::get<std::string>(entry).assign(value);
             return false;
 

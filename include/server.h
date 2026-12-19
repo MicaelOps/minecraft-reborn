@@ -2,11 +2,15 @@
 #define MINECRAFT_SERVER_H
 
 #include "core/entity/player.h"
+#include "core/events/events.h"
 #include "core/logic/processor.h"
 #include "utils/file_settings.h"
 #include "network/network.h"
 #include "utils/macros.h"
 #include "utils/minecrafttypes.h"
+#include <cstdint>
+#include <string_view>
+#include <utility>
 
 namespace Minecraft {
 
@@ -17,7 +21,7 @@ namespace Minecraft {
  * Contains server configuration, including hostname, server name,
  * message of the day, network port and thread pool size.
  */
-struct CoreSettings : public Settings {
+struct MINECRAFT_API ServerSettings : public Settings {
 public:
 
     /** @brief Server hostname or IP address. */
@@ -29,11 +33,15 @@ public:
     /** @brief Server message of the day. */
     std::string motd;
 
+    std::string favicon;
+    
+    uint16_t maxOnline;
+
     /** @brief Network port used by the server. */
-    int port;
+    uint16_t port;
 
     /** @brief Number of threads allocated to the thread pool. */
-    int poolsize;
+    uint16_t poolsize;
 
     /** @brief Server is running in offline or online mode authentication. */
     bool onlineMode;
@@ -41,7 +49,7 @@ public:
     /**
      * @brief Constructs the default core settings.
      */
-    explicit CoreSettings();
+    explicit ServerSettings();
 };
 
 
@@ -56,7 +64,19 @@ public:
 
     MINECRAFT_API Player* GetPlayer(std::string_view name);
 
-    MINECRAFT_API const CoreSettings& GetSettings() const;
+    MINECRAFT_API PlayerList& GetAllPlayers();
+
+    MINECRAFT_API ServerSettings& GetSettings();
+
+    template<typename... Args>
+    MINECRAFT_API inline void registerEvent(uint8_t id, int priority, EventCallback<Args...>::EventCallbackFn eventFn) {
+        m_eventManager.AddCallback<Args...>(id, priority, eventFn);
+    }
+
+    template<typename... Args>
+    MINECRAFT_API inline void CallEvent(uint8_t id, Args&&... args) {
+        m_eventManager.CallAllCallbacks(id, std::forward<Args>(args)...);
+    }
 
     MINECRAFT_API static void Shutdown();
 
@@ -70,14 +90,17 @@ private:
 
     static std::unique_ptr<Server> pInstance;
 
+    ServerSettings m_settings;
+
+
+    EventManager m_eventManager;
+
     Network::NetworkCore& m_networkCore;
     
     GlobalProcessor m_mainProcessor;
-
-    CoreSettings m_settings;
 };
 
-inline const CoreSettings& Server::GetSettings() const {
+inline ServerSettings& Server::GetSettings() {
     return m_settings;
 }
 

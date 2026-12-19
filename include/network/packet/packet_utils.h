@@ -24,15 +24,15 @@ consteval std::array<PacketPair, ArraySize> LoadList() {
 
             switch(Packets::direction){
 
-                case INBOUND:
+                case PacketDirection::INBOUND:
                     outputArray[Packets::id].first = generate_packet<Packets>;
                     break;
 
-                case OUTBOUND:
+                case PacketDirection::OUTBOUND:
                     outputArray[Packets::id].second = generate_packet<Packets>;
                     break;
 
-                case BOTH:
+                case PacketDirection::BOTH:
                     outputArray[Packets::id].first = generate_packet<Packets>;
                     outputArray[Packets::id].second = generate_packet<Packets>;
                     break;

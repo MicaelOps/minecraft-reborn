@@ -19,6 +19,10 @@ Player* Server::GetPlayer(std::string_view name) {
     return nullptr;
 }
 
+PlayerList& Server::GetAllPlayers() {
+    return m_mainProcessor.GetPlayers();
+}
+
 void Server::Shutdown() {
 
 }
@@ -42,7 +46,7 @@ Server::Server(Network::NetworkCore& networkCore)
 // Setup the main settings enum
 FILE_SCHEMA_ENTRY_IDENTIFIER_SETUP(MAIN_SETTINGS_FILE_SCHEMA(FILE_SCHEMA_ENTRY_ERASER), MAIN)
 
-CoreSettings::CoreSettings() : Settings("settings.config") {
+ServerSettings::ServerSettings() : Settings("settings.config") {
     Utils::LineEntry entries[] = {MAIN_SETTINGS_FILE_SCHEMA(FILE_SCHEMA_ENTRY_RESOLVER)};
 
     THROW_IF_MESSAGE(Load(entries, MAIN_SCHEMA_COUNT), "Unable to load main settings");
@@ -50,6 +54,9 @@ CoreSettings::CoreSettings() : Settings("settings.config") {
     // Basic Settings
     servername = std::get<std::string>(entries[SETTINGS_SERVER_NAME].value);
     motd = std::get<std::string>(entries[SETTINGS_SERVER_MOTD].value);
+    favicon = std::get<std::string>(entries[SETTINGS_SERVER_FAVICON].value);
+
+    maxOnline = std::get<int>(entries[SETTINGS_SERVER_MAXONLINE].value);
 
     onlineMode = std::get<std::string>(entries[SETTINGS_SERVER_ONLINE_MODE].value) == "true";
 

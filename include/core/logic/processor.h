@@ -1,7 +1,7 @@
 #ifndef PROCESSOR_H
 #define PROCESSOR_H
 
-#include "core/entity/player.h"
+#include "utils/minecrafttypes.h"
 
 #include <memory>
 #include <vector>
@@ -15,17 +15,22 @@ class WorldProcessor {
 class GlobalProcessor {
 public:
 
+    using Processors = std::vector<std::unique_ptr<WorldProcessor>>;
+
     GlobalProcessor() = default;
 
+    PlayerList& GetPlayers();
 
 private:
-
-    using PlayerList = std::vector<Player>;
     
-    PlayerList  m_players;
-    std::vector<std::unique_ptr<WorldProcessor>> m_processors;
+    PlayerList m_players;
+    Processors m_processors;
 
 };
+
+inline PlayerList& GlobalProcessor::GetPlayers() {
+    return m_players;
+}
 
 }
 #endif

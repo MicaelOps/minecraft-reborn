@@ -3,6 +3,7 @@
 #include "network/memorypool_allocator.h"
 #include "network/network_data.h"
 
+#include "network/packet/universal_packet_info.h"
 #include "utils/statuscode.h"
 #include "utils/utils.h"
 
@@ -16,9 +17,9 @@ namespace Minecraft {
 
 namespace Network {
 
-StatusCode NetworkCore::SendReceive(ConnectionContext* context) {
+StatusCode NetworkCore::SendReceive(ConnectionContext* context, bool newContext) {
 
-    context->tag = RECEIVE_TAG;
+    context->tag = ContextOpIdentifier::RECEIVE_TAG;
 
     io_uring_sqe *sqe = io_uring_get_sqe(m_ring);
     io_uring_prep_recv(sqe, context->m_userConnection->m_fd, context->data, context->size, 0);
@@ -27,18 +28,23 @@ StatusCode NetworkCore::SendReceive(ConnectionContext* context) {
     DEBUG_ONLY(LogMessage(LOG_TYPE_INFO,  "Sending a receive with tag: {} expectedPacket: {} fd: {}",static_cast<int>(context->tag),
         static_cast<int>(context->m_userConnection->m_expectedPacket), context->m_userConnection->m_fd));
 
+    if(newContext)
+        context->m_userConnection->AddOperation(context);
+
     return io_uring_submit(m_ring) >= 0 ? STATUS_CODE_SUCCESS : STATUS_CODE_FAILURE;
 }
 
 StatusCode NetworkCore::SendPacket(PacketEncoder& encoder, ConnectionContext* context, bool isQueued) {
 
-    context->tag = SEND_TAG;
+    context->tag = ContextOpIdentifier::SEND_TAG;
     
     io_uring_sqe *sqe = io_uring_get_sqe(m_ring);
     io_uring_prep_send(sqe,  context->m_userConnection->m_fd, encoder.GetData(), encoder.GetSize(), MSG_NOSIGNAL);
     io_uring_sqe_set_data(sqe, context);
 
     DEBUG_ONLY(LogMessage(LOG_TYPE_INFO,  "sent a packet size {}", encoder.GetSize()));
+
+    context->m_userConnection->AddOperation(context);
     return isQueued ? STATUS_CODE_SUCCESS : io_uring_submit(m_ring) >= 0 ? STATUS_CODE_SUCCESS : STATUS_CODE_FAILURE;
 }
 
@@ -60,7 +66,7 @@ void NetworkCore::NetworkWorker(int listen_fd) {
     // Universal accept context.
     ConnectionContext acceptContext;
 
-    acceptContext.tag = ACCEPT_TAG;
+    acceptContext.tag = ContextOpIdentifier::ACCEPT_TAG;
 
     // Setting Accept contextes to the accept() operation.
     io_uring_sqe_set_data(sqe, &acceptContext);
@@ -91,28 +97,51 @@ void NetworkCore::NetworkWorker(int listen_fd) {
         const auto cqeRes = cqe->res;
         const auto cqeFlags = cqe->flags;
 
-        DEBUG_ONLY(LogMessage(LOG_TYPE_INFO, "CQE tag={} res={} flags={} fd={}", static_cast<int>(context->tag), cqe->res, cqe->flags, context->tag == ACCEPT_TAG ? cqeRes : context->m_userConnection->m_fd));
+        DEBUG_ONLY(LogMessage(LOG_TYPE_INFO, "CQE tag={} res={} flags={} fd={}", static_cast<int>(context->tag), cqe->res, cqe->flags, context->tag == ContextOpIdentifier::ACCEPT_TAG ? cqeRes : context->m_userConnection->m_fd));
 
         io_uring_cqe_seen(&ring, cqe);
 
         const auto closeConnection = [&](ConnectionContext* disconnectContext) {
 
+            disconnectContext->m_userConnection->RemoveOperation(disconnectContext);
+
             const auto fd = disconnectContext->m_userConnection->m_fd;
             
-            // TODO: Delete connections from worlds.
-            if (m_connections.erase(fd)) {
-                DEBUG_ONLY(LogMessage(LOG_TYPE_INFO, "Closing connection."));
-                shutdown(fd, SHUT_RDWR);
-                close(fd);
+            if(!disconnectContext->m_userConnection->isDisconnecting)
+            {
+                disconnectContext->m_userConnection->isDisconnecting = true;
+
+                // TODO: Delete connections from worlds.
+                if (m_connections.erase(fd)) {
+                    DEBUG_ONLY(LogMessage(LOG_TYPE_INFO, "Closing connection."));
+                    shutdown(fd, SHUT_RDWR);
+
+                    for(auto& operations : disconnectContext->m_userConnection->pendingOperations) {
+                        io_uring_sqe *sqe = io_uring_get_sqe(m_ring);
+
+                        if(!sqe)
+                            break;
+                        
+                        static_cast<ConnectionContext*>(operations)->tag = ContextOpIdentifier::DISCONNECT_TAG;
+
+                        io_uring_prep_cancel(sqe, operations, 0);
+                        io_uring_submit(m_ring);
+                    }
+                }  
+
+            } else {
+                if(disconnectContext->m_userConnection->pendingOperations.size() == 0) {
+                    connectionsPool.returnContext(disconnectContext->m_userConnection);
+                    DEBUG_ONLY(LogMessage(LOG_TYPE_INFO, "Closing connection."));
+                    close(fd);
+                }
             }
 
-            if (oldTag != ACCEPT_TAG) {
-                disconnectContext->reset();
-                m_pool.returnContext(disconnectContext);
-            }
+            disconnectContext->reset();
+            m_pool.returnContext(disconnectContext);
         };
 
-        if (oldTag == ACCEPT_TAG) {
+        if (oldTag == ContextOpIdentifier::ACCEPT_TAG) {
 
             if (cqeRes >= 0) {
                 
@@ -152,51 +181,48 @@ void NetworkCore::NetworkWorker(int listen_fd) {
                 io_uring_sqe_set_data(s, &acceptContext);
                 io_uring_submit(&ring);
             }
-            continue;
         }
 
         // Checking if recv or send returned an error. 
-        if (cqeRes < 0 || (oldTag == RECEIVE_TAG && cqeRes == 0)) {
+        else if (cqeRes < 0 || (oldTag == ContextOpIdentifier::RECEIVE_TAG && cqeRes == 0) || oldTag == ContextOpIdentifier::DISCONNECT_TAG) {
             closeConnection(context);
-            continue;
         }
 
         // Send requests dont need to be reused. 
-        if (oldTag == SEND_TAG) {
+        else if (oldTag == ContextOpIdentifier::SEND_TAG) {
             context->reset();
             m_pool.returnContext(context);
-            continue;
         }
 
-        DEBUG_ONLY(LogMessage(LOG_TYPE_INFO, "Got a packet Size {} ", cqeRes));
+        else {
 
-        // Print packet in hex
-        DEBUG_ONLY(
-            {
-                for(size_t i = 0; i < cqeRes; i++) {
-                    printf("%02X ", static_cast<unsigned char>(context->data[i]));
+            DEBUG_ONLY(LogMessage(LOG_TYPE_INFO, "Got a packet Size {} ", cqeRes));
+
+            // Print packet in hex
+            DEBUG_ONLY(
+                {
+                    for(size_t i = 0; i < cqeRes; i++) {
+                        printf("%02X ", static_cast<unsigned char>(context->data[i]));
+                    }
+                    printf("\n");
                 }
-                printf("\n");
-            }
-        );
-
-        {
+            );
             // Read the packets.
 
             // A single recv() can contain multiple packets hence we track how much we consumed.
             size_t bytesConsumed = 0;
 
-            while(bytesConsumed < cqeRes && context->tag != DISCONNECT_TAG) {
+            while(bytesConsumed < cqeRes && context->tag != ContextOpIdentifier::DISCONNECT_TAG) {
 
                 PacketDecoder decoder(context->data + bytesConsumed, cqeRes);
                 
                 // No real use yet.
                 const int length = decoder.readVarInt();
 
-                if (!decoder.ok() || STATUS_CODE_SUCCESS != m_readPacketFn(decoder, context, this, context->m_userConnection->m_expectedPacket != NONE_PACKET_NAME))
+                if (!decoder.ok() || STATUS_CODE_SUCCESS != m_readPacketFn(decoder, context, this, context->m_userConnection->m_expectedPacket != UniversalPacketName::NONE_PACKET_NAME))
                 {
                     DEBUG_ONLY(LogMessage(LOG_TYPE_ERROR, "Unable to read packet"));
-                    context->tag = DISCONNECT_TAG;
+                    context->tag = ContextOpIdentifier::DISCONNECT_TAG;
                     break;
                 }
 
@@ -206,13 +232,12 @@ void NetworkCore::NetworkWorker(int listen_fd) {
             }
         }
 
-        if(context->tag == DISCONNECT_TAG) {
+        memset(context->data, 0, context->originalSize);
+
+        if(context->tag == ContextOpIdentifier::DISCONNECT_TAG) {
             closeConnection(context);
             continue;
         }
-
-        // Clear buffer
-        memset(context->data, 0, context->originalSize);
 
         SendReceive(context);
     }

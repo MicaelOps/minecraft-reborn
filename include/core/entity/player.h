@@ -68,6 +68,10 @@ private:
 
 };
 
+inline std::string_view Player::GetName() const {
+    return m_name;
+}
+
 }
 
 #endif // PLAYER_H
