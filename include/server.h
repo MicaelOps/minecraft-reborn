@@ -92,7 +92,6 @@ private:
 
     ServerSettings m_settings;
 
-
     EventManager m_eventManager;
 
     Network::NetworkCore& m_networkCore;

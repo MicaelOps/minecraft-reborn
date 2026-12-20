@@ -9,6 +9,11 @@
 
 namespace Minecraft {
 
+struct SimplePlayer {
+    std::string_view name;
+    std::string_view id;
+};
+
 /**
  * @brief Represents a Minecraft player.
  *

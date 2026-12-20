@@ -6,6 +6,10 @@ Specify your versions  using templates and build it to your liking.
 
 My delusional goal is for this project to be as popular as spigot and well known for its high performance for serious projects.
 
+20/12/26
+- Using AI to automatically create all those configuration packets and add some documentation. W usage.
+- It is really boring to create them by hand.
+
 18/12/26
 - Changed the packet system to allow a clear separation of inbound & outbound packets, multiple packet types.
 

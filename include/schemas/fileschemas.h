@@ -9,7 +9,7 @@
     entry(SETTINGS_SERVER_ONLINE_MODE, "online-mode", TEXT, "false"),                       \
     entry(SETTINGS_SERVER_FAVICON, "favicon", TEXT, ""),                                    \
     entry(SETTINGS_SERVER_MAXONLINE, "max-players", NUMBER, 30),                            \
-    entry(SETTINGS_SERVER_MOTD, "motd", TEXT, "This server is ready for HIGH loads")
+    entry(SETTINGS_SERVER_MOTD, "motd", TEXT, "§6This server is ready for HIGH loads")
 
 
 #endif

@@ -129,12 +129,13 @@ void NetworkCore::NetworkWorker(int listen_fd) {
                     }
                 }  
 
-            } else {
-                if(disconnectContext->m_userConnection->pendingOperations.size() == 0) {
-                    connectionsPool.returnContext(disconnectContext->m_userConnection);
-                    DEBUG_ONLY(LogMessage(LOG_TYPE_INFO, "Closing connection."));
-                    close(fd);
-                }
+            }
+
+            if(0 == disconnectContext->m_userConnection->pendingOperations.size()) {
+                disconnectContext->m_userConnection->Reset();
+                connectionsPool.returnContext(disconnectContext->m_userConnection);
+                DEBUG_ONLY(LogMessage(LOG_TYPE_INFO, "Finished closing connection."));
+                close(fd);
             }
 
             disconnectContext->reset();
@@ -160,7 +161,6 @@ void NetworkCore::NetworkWorker(int listen_fd) {
                     recvCtx->m_userConnection = userConnection;
                 
                     SendReceive(recvCtx);
-
                 } else {
 
                     if(successRecvCtx)
@@ -219,9 +219,8 @@ void NetworkCore::NetworkWorker(int listen_fd) {
                 // No real use yet.
                 const int length = decoder.readVarInt();
 
-                if (!decoder.ok() || STATUS_CODE_SUCCESS != m_readPacketFn(decoder, context, this, context->m_userConnection->m_expectedPacket != UniversalPacketName::NONE_PACKET_NAME))
+                if (STATUS_CODE_SUCCESS != m_readPacketFn(decoder, context, this, context->m_userConnection->m_expectedPacket != UniversalPacketName::NONE_PACKET_NAME))
                 {
-                    DEBUG_ONLY(LogMessage(LOG_TYPE_ERROR, "Unable to read packet"));
                     context->tag = ContextOpIdentifier::DISCONNECT_TAG;
                     break;
                 }
@@ -230,16 +229,16 @@ void NetworkCore::NetworkWorker(int listen_fd) {
                 
                 DEBUG_ONLY(LogMessage(LOG_TYPE_INFO, "Bytes consumed {}", decoder.position()));
             }
+
+            memset(context->data, 0, context->originalSize);
+
+            if(context->tag == ContextOpIdentifier::DISCONNECT_TAG) {
+                closeConnection(context);
+                continue;
+            }
+
+            SendReceive(context);
         }
-
-        memset(context->data, 0, context->originalSize);
-
-        if(context->tag == ContextOpIdentifier::DISCONNECT_TAG) {
-            closeConnection(context);
-            continue;
-        }
-
-        SendReceive(context);
     }
 }
 
@@ -257,9 +256,9 @@ StatusCode NetworkCore::Start(NetworkSettings settings) {
     sockaddr_in addr{};
     addr.sin_family = AF_INET;
     addr.sin_port = htons(settings.port);
-    addr.sin_addr.s_addr = inet_addr(settings.name.data());
+    addr.sin_addr.s_addr = inet_addr(settings.hostname.data());
 
-    LogMessage(LOG_TYPE_INFO, "Server Address: {}:{}", settings.name, settings.port);
+    LogMessage(LOG_TYPE_INFO, "Server Address: {}:{}", settings.hostname, settings.port);
 
     if (bind(listen_fd, (sockaddr*)&addr, sizeof(addr)) < 0) {
         LogMessage(LOG_TYPE_ERROR, "Unable to bind address.");

@@ -82,7 +82,7 @@ public:
     struct NetworkSettings {
 
         /** @brief Server hostname or network name. */
-        std::string_view name;
+        std::string_view hostname;
 
         /** @brief Listening port and connection pool size. */
         int port, poolsize;
@@ -193,6 +193,11 @@ public:
      * @return Status code indicating the result of packet dispatching.
      */
     static StatusCode CallPacket(PacketDecoder& packetDecoder, ConnectionContext* context, NetworkCore* networkCore, bool nameLookup) {
+
+        if(!packetDecoder.ok()) {
+            DEBUG_ONLY(LogMessage(LOG_TYPE_INFO, "Broken decoder arrived at CallPacket."));
+            return STATUS_CODE_BROKEN_DECODER;   
+        }
 
         const auto packetID = packetDecoder.readVarInt();
 

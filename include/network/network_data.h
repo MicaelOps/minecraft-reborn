@@ -10,6 +10,8 @@ namespace Minecraft {
 
 namespace Network {
 
+struct ConnectionContext;
+
 /**
  *  @brief  io_uring operation identifiers. 
  */
@@ -44,13 +46,22 @@ struct Connection {
 
     bool isDisconnecting{false};
 
-    std::vector<void*> pendingOperations;
+    std::vector<ConnectionContext*> pendingOperations;
 
-    void RemoveOperation(void* operation) {
+    void Reset() {
+        m_expectedPacket = UniversalPacketName::NONE_PACKET_NAME;
+        m_status = UniversalPacketStatus::HANDSHAKE;
+        m_uuid.fill(0);
+        isDisconnecting = false;
+        m_fd = -1;
+        pendingOperations.clear();
+    }
+    
+    void RemoveOperation(ConnectionContext* operation) {
         std::erase(pendingOperations, operation);
     }
 
-    void AddOperation(void* operation) {
+    void AddOperation(ConnectionContext* operation) {
         pendingOperations.emplace_back(operation);
     }
 };
