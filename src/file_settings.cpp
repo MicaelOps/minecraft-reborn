@@ -13,7 +13,7 @@ StatusCode Settings::Load(std::span<Utils::LineEntry> entries, size_t size) {
 
     std::ifstream configFile(std::string(filename), std::ios_base::in);
      
-    LogMessage(LOG_TYPE_INFO, std::format("Loading {}", filename));
+    LogMessage(LOG_TYPE_INFO, "Loading {}", filename);
    
     if(!configFile) {
             

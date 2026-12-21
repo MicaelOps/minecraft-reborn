@@ -213,7 +213,7 @@ StatusCode LoginStartPacket::Handle(ConnectionContext* context, Network::Network
         }
 
         else {
-            LogMessage(LOG_TYPE_INFO, std::format("Login attempt, {} ({})", playerName, UUIDToString(uuid)));
+            LogMessage(LOG_TYPE_INFO, "Login attempt, {} ({})", playerName, UUIDToString(uuid));
 
             Player::Properties skinProperties;
             LoginSuccessPacket packet{playerName, uuid, skinProperties};
