@@ -7,8 +7,6 @@
 #include "utils/utils.h"
 #include "versions/modern/modern_configuration_packets.h"
 
-#include <format>
-
 #include <glaze/glaze.hpp>
 #include <glaze/json/generic_fwd.hpp>
 #include <glaze/json/write.hpp>
@@ -70,7 +68,7 @@ StatusCode StatusRequestAndResponsePacket::Handle(ConnectionContext* context, Ne
 
 StatusCode HandshakePacket::Decode(Network::PacketDecoder& decoder) {
     protocolVersion = decoder.readVarInt();
-    serverAddress = decoder.readString();
+    serverAddress = decoder.readStringView(17);
     port = decoder.readShort();
     state = decoder.readVarInt();
     return STATUS_CODE_SUCCESS;
@@ -182,7 +180,7 @@ StatusCode LoginDisconnectPacket::Handle(ConnectionContext* context, Network::Ne
 // ---------------------------------------------------------------------------
 
 StatusCode LoginStartPacket::Decode(Network::PacketDecoder& decoder) {
-    playerName = decoder.readString(16);
+    playerName = decoder.readStringView(16);
     uuid = decoder.readUUID();
     return STATUS_CODE_SUCCESS;
 }

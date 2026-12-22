@@ -1,7 +1,4 @@
 #include "network/network.h"
-#include "network/datavars_processor.h"
-#include "network/memorypool_allocator.h"
-#include "network/network_data.h"
 
 #include "network/packet/universal_packet_info.h"
 #include "utils/statuscode.h"

@@ -44,7 +44,9 @@ struct ConfigCookieRequestPacket {
     static constexpr uint32_t version = CONFIGURATION_PROTOCOL_VERSION;
     static constexpr UniversalPacketName name = UniversalPacketName::COOKIE_REQUEST_PACKET_NAME;
     static constexpr UniversalPacketStatus status_type = UniversalPacketStatus::CONFIGURATION;
-    static constexpr PacketDirection direction = PacketDirection::OUTBOUND;
+    static constexpr PacketDirection direction = PacketDirection::INBOUND;
+
+    std::string cookieKey;
 
     StatusCode Decode(Network::PacketDecoder& decoder);
     StatusCode Encode(Network::PacketEncoder& encoder);
@@ -57,7 +59,7 @@ struct ConfigCookieResponsePacket {
     static constexpr uint32_t version = CONFIGURATION_PROTOCOL_VERSION;
     static constexpr UniversalPacketName name = UniversalPacketName::COOKIE_RESPONSE_PACKET_NAME;
     static constexpr UniversalPacketStatus status_type = UniversalPacketStatus::CONFIGURATION;
-    static constexpr PacketDirection direction = PacketDirection::INBOUND;
+    static constexpr PacketDirection direction = PacketDirection::OUTBOUND;
 
     StatusCode Decode(Network::PacketDecoder& decoder);
     StatusCode Encode(Network::PacketEncoder& encoder);

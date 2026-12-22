@@ -7,7 +7,6 @@
 #include "utils/statuscode.h"
 
 #include <cstdint>
-#include <string>
 #include <string_view>
 #include <vector>
 
@@ -32,25 +31,30 @@ struct StatusRequestAndResponsePacket {
     static constexpr PacketDirection direction = PacketDirection::BOTH;
 
     struct Version {
-        std::string name = "1.20.6";
+        std::string_view name = "1.20.6";
         int protocol = 766;
     };
 
     struct Players {
+
+        Players() {
+            list.reserve(max);
+        }
+        
         int max = 0;
         int online = 0;
         std::vector<SimplePlayer> list;
     };
 
     struct Description {
-         std::string text{}; // motd
+         std::string_view text{}; // motd
     };
 
     struct ServerResponse {
         Version version{};
         Players players{};
         Description description{};
-        std::string favicon{};
+        std::string_view favicon{};
         bool enforcesSecureChat = false;
     };
 
@@ -75,7 +79,7 @@ struct HandshakePacket {
     static constexpr int TRANSFER_REQUEST_STATE = 3;
 
     unsigned int protocolVersion{0};
-    std::string serverAddress{};
+    std::string_view serverAddress{};
     unsigned int port{0};
     unsigned int state{0};
 
@@ -139,7 +143,7 @@ struct LoginDisconnectPacket {
     static constexpr PacketDirection direction = PacketDirection::OUTBOUND;
 
     struct DisconnectInfo {
-        std::string text;
+        std::string_view text;
     };
 
     DisconnectInfo m_info;
@@ -156,7 +160,7 @@ struct LoginStartPacket {
     static constexpr UniversalPacketStatus status_type = UniversalPacketStatus::LOGIN;
     static constexpr PacketDirection direction = PacketDirection::INBOUND;
 
-    std::string playerName;
+    std::string_view playerName;
     UUID uuid;
 
     StatusCode Decode(Network::PacketDecoder& decoder);

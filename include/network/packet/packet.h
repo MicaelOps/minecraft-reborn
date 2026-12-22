@@ -3,7 +3,7 @@
 #define PACKET_HEADER_H
 
 
-#include "network/datavars_processor.h"
+#include "network/codecs.h"
 #include "network/network_data.h"
 #include "network/packet/universal_packet_info.h"
 #include "utils/statuscode.h"

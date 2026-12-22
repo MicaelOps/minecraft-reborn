@@ -17,6 +17,18 @@ StatusCode ConfigClientInformationPacket::Handle(ConnectionContext* context, Net
 
 // ---- ConfigCookieRequestPacket ----
 StatusCode ConfigCookieRequestPacket::Decode(Network::PacketDecoder& decoder) {
+
+    // Manually reading a string.
+    const auto stringLength = decoder.readVarInt(); 
+
+    if(stringLength > decoder.remaining()) {
+
+        // Need to request a new read with remaining bytes.
+    }
+
+    else {
+        cookieKey = decoder.readStringView(32767);
+    }
     return STATUS_CODE_SUCCESS;
 }
 
@@ -25,11 +37,14 @@ StatusCode ConfigCookieRequestPacket::Encode(Network::PacketEncoder& encoder) {
 }
 
 StatusCode ConfigCookieRequestPacket::Handle(ConnectionContext* context, Network::NetworkCore* networkCore) {
+
+    
     return STATUS_CODE_SUCCESS;
 }
 
 // ---- ConfigCookieResponsePacket ----
 StatusCode ConfigCookieResponsePacket::Decode(Network::PacketDecoder& decoder) {
+    
     return STATUS_CODE_SUCCESS;
 }
 

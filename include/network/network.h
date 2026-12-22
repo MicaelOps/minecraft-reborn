@@ -2,7 +2,7 @@
 #ifndef NETWORK_H
 #define NETWORK_H
 
-#include "network/datavars_processor.h"
+#include "network/codecs.h"
 #include "network/memorypool_allocator.h"
 
 #include "network/network_data.h"

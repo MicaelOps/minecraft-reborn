@@ -1,12 +1,11 @@
-#ifndef DATAVARS_HEADER_H
-#define DATAVARS_HEADER_H
+#ifndef CODECS_H
+#define CODECS_H
 
 #include <array>
 #include <bit>
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
-#include <cstring>
 #include <span>
 #include <string>
 #include <string_view>
@@ -29,6 +28,9 @@ namespace detail {
 // PacketDecoder: reads from a buffer it does NOT own. Never reads out of
 // bounds. The first failure sets a sticky flag, every later read returns 0,
 // and the caller checks ok() once after decoding.
+//
+// The fixed-width readers and state accessors are inline (they are tiny and
+// sit on the hot path). The loops, strings and raw reads are in datavars.cpp.
 // ---------------------------------------------------------------------------
 struct PacketDecoder {
 
@@ -42,38 +44,8 @@ public:
 
     // ---- variable length ----
 
-    int32_t readVarInt() noexcept {
-        uint32_t result = 0;
-        for (size_t i = 0; i < MAX_VARINT_BYTES; ++i) {
-            const uint8_t byte = readBE<uint8_t>();
-            if (m_failed) return 0;
-
-            result |= static_cast<uint32_t>(byte & 0x7F) << (7 * i);   // unsigned: no UB
-            if ((byte & 0x80) == 0) {
-                if (i == MAX_VARINT_BYTES - 1 && byte > 0x0F) break;   // overflows 32 bits
-                return static_cast<int32_t>(result);
-            }
-        }
-        fail();                                                        // too long or truncated
-        return 0;
-    }
-
-    int64_t readVarLong() noexcept {
-        uint64_t result = 0;
-        for (size_t i = 0; i < MAX_VARLONG_BYTES; ++i) {
-            const uint8_t byte = readBE<uint8_t>();
-            if (m_failed) return 0;
-
-            result |= static_cast<uint64_t>(byte & 0x7F) << (7 * i);
-            if ((byte & 0x80) == 0) {
-                if (i == MAX_VARLONG_BYTES - 1 && byte > 0x01) break;
-                return static_cast<int64_t>(result);
-            }
-        }
-
-        fail();
-        return 0;
-    }
+    int32_t readVarInt() noexcept;
+    int64_t readVarLong() noexcept;
 
     // ---- fixed width, big endian ----
 
@@ -91,43 +63,15 @@ public:
 
     // Zero-copy: the view points into the receive buffer and is only valid
     // while that buffer is. Copy it if you need it after Handle() returns.
-    std::string_view readStringView(size_t maxChars = MAX_STRING_CHARS) noexcept {
-        const int32_t length = readVarInt();
-        if (m_failed) return {};
-
-        if (length < 0 ||
-            static_cast<size_t>(length) > detail::MaxStringBytes(maxChars) ||
-            static_cast<size_t>(length) > remaining()) {
-            fail();
-            return {};
-        }
-
-        std::string_view result(m_buffer + m_position, static_cast<size_t>(length));
-        m_position += static_cast<size_t>(length);
-        return result;
-    }
+    std::string_view readStringView(size_t maxChars = MAX_STRING_CHARS) noexcept;
 
     // Owning version, for when the value must outlive the buffer.
-    std::string readString(size_t maxChars = MAX_STRING_CHARS) {
-        return std::string(readStringView(maxChars));
-    }
+    std::string readString(size_t maxChars = MAX_STRING_CHARS);
 
     // ---- raw ----
 
-    std::array<uint8_t, UUID_SIZE> readUUID() noexcept {
-        std::array<uint8_t, UUID_SIZE> uuid{};
-        if (remaining() < UUID_SIZE) { fail(); return uuid; }
-        std::memcpy(uuid.data(), m_buffer + m_position, UUID_SIZE);
-        m_position += UUID_SIZE;                                       // the old readUUID never advanced
-        return uuid;
-    }
-
-    std::span<const std::byte> readBytes(size_t count) noexcept {
-        if (remaining() < count) { fail(); return {}; }
-        auto* start = reinterpret_cast<const std::byte*>(m_buffer + m_position);
-        m_position += count;
-        return {start, count};
-    }
+    std::array<uint8_t, UUID_SIZE> readUUID() noexcept;
+    std::span<const std::byte> readBytes(size_t count) noexcept;
 
     // ---- state ----
 
@@ -181,25 +125,8 @@ public:
 
     // ---- variable length ----
 
-    void EncodeVarInt(int32_t number) noexcept {
-        uint32_t value = static_cast<uint32_t>(number);                // unsigned: negatives terminate
-        do {
-            uint8_t byte = value & 0x7F;
-            value >>= 7;
-            if (value != 0) byte |= 0x80;
-            put(byte);
-        } while (value != 0);
-    }
-
-    void EncodeVarLong(int64_t number) noexcept {
-        uint64_t value = static_cast<uint64_t>(number);
-        do {
-            uint8_t byte = value & 0x7F;
-            value >>= 7;
-            if (value != 0) byte |= 0x80;
-            put(byte);
-        } while (value != 0);
-    }
+    void EncodeVarInt(int32_t number) noexcept;
+    void EncodeVarLong(int64_t number) noexcept;
 
     // ---- fixed width, big endian ----
 
@@ -215,45 +142,14 @@ public:
 
     // ---- strings and raw ----
 
-    void EncodeString(std::string_view string) noexcept {
-
-        if (string.size() > detail::MaxStringBytes(MAX_STRING_CHARS)) { fail(); return; }
-        EncodeVarInt(static_cast<int32_t>(string.size()));
-        EncodeBytes({reinterpret_cast<const std::byte*>(string.data()), string.size()});
-    }
-
-    void EncodeUUID(const std::array<uint8_t, UUID_SIZE>& uuid) noexcept {
-        EncodeBytes({reinterpret_cast<const std::byte*>(uuid.data()), uuid.size()});
-    }
-
-    void EncodeBytes(std::span<const std::byte> bytes) noexcept {      // one memcpy, not byte by byte
-        if (!reserveBytes(bytes.size())) return;
-        if (!bytes.empty()) std::memcpy(m_buffer + m_position, bytes.data(), bytes.size());
-        m_position += bytes.size();
-    }
+    void EncodeString(std::string_view string) noexcept;
+    void EncodeUUID(const std::array<uint8_t, UUID_SIZE>& uuid) noexcept;
+    void EncodeBytes(std::span<const std::byte> bytes) noexcept;      // one memcpy, not byte by byte
 
     // ---- framing ----
 
     // Writes the length prefix in the headroom. Idempotent.
-    bool FinishFrame() noexcept {
-        if (m_failed) return false;
-        if (m_framed) return true;
-
-        uint32_t bodyLength = static_cast<uint32_t>(m_position - HEADROOM);
-        char prefix[MAX_VARINT_BYTES];
-        size_t n = 0;
-        do {
-            uint8_t byte = bodyLength & 0x7F;
-            bodyLength >>= 7;
-            if (bodyLength != 0) byte |= 0x80;
-            prefix[n++] = static_cast<char>(byte);
-        } while (bodyLength != 0);
-
-        m_start = HEADROOM - n;
-        std::memcpy(m_buffer + m_start, prefix, n);
-        m_framed = true;
-        return true;
-    }
+    bool FinishFrame() noexcept;
 
     // ---- state ----
 
