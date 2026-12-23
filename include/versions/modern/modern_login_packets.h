@@ -31,7 +31,7 @@ struct StatusRequestAndResponsePacket {
     static constexpr PacketDirection direction = PacketDirection::BOTH;
 
     struct Version {
-        std::string_view name = "1.20.6";
+        std::string name = "1.20.6";
         int protocol = 766;
     };
 
@@ -47,14 +47,14 @@ struct StatusRequestAndResponsePacket {
     };
 
     struct Description {
-         std::string_view text{}; // motd
+         std::string text{}; // motd
     };
 
     struct ServerResponse {
         Version version{};
         Players players{};
         Description description{};
-        std::string_view favicon{};
+        std::string favicon{};
         bool enforcesSecureChat = false;
     };
 

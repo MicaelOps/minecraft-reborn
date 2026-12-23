@@ -17,18 +17,8 @@ StatusCode ConfigClientInformationPacket::Handle(ConnectionContext* context, Net
 
 // ---- ConfigCookieRequestPacket ----
 StatusCode ConfigCookieRequestPacket::Decode(Network::PacketDecoder& decoder) {
-
-    // Manually reading a string.
-    const auto stringLength = decoder.readVarInt(); 
-
-    if(stringLength > decoder.remaining()) {
-
-        // Need to request a new read with remaining bytes.
-    }
-
-    else {
-        cookieKey = decoder.readStringView(32767);
-    }
+    cookieKey = decoder.readStringView(32767);
+    std::cout << "Deconding cookie request";
     return STATUS_CODE_SUCCESS;
 }
 
