@@ -4,6 +4,7 @@
 #include "network/network.h"
 #include "network/network_data.h"
 #include "server.h"
+#include "utils/statuscode.h"
 #include "utils/utils.h"
 #include "versions/modern/modern_configuration_packets.h"
 
@@ -136,8 +137,7 @@ StatusCode LoginSuccessPacket::Encode(Network::PacketEncoder& encoder) {
 }
 
 StatusCode LoginSuccessPacket::Handle(ConnectionContext* context, Network::NetworkCore* networkCore) {
-    DEBUG_ONLY(LogMessage(LOG_TYPE_INFO, "User logged in."));
-    context->m_userConnection->m_status = UniversalPacketStatus::CONFIGURATION;
+    DEBUG_ONLY(LogMessage(LOG_TYPE_INFO, "Client LoginSuccess."));
     return STATUS_CODE_SUCCESS;
 }
 
@@ -155,6 +155,7 @@ StatusCode LoginAcknowledgementPacket::Encode(Network::PacketEncoder& encoder) {
 
 StatusCode LoginAcknowledgementPacket::Handle(ConnectionContext* context, Network::NetworkCore* networkCore) {
     DEBUG_ONLY(LogMessage(LOG_TYPE_INFO, "User is logged in."));
+    context->m_userConnection->m_status = UniversalPacketStatus::CONFIGURATION;
     return STATUS_CODE_SUCCESS;
 }
 
@@ -215,11 +216,27 @@ StatusCode LoginStartPacket::Handle(ConnectionContext* context, Network::Network
 
             Player::Properties skinProperties;
             LoginSuccessPacket packet{playerName, uuid, skinProperties};
-            context->m_userConnection->m_expectedPacket = UniversalPacketName::LOGIN_ACKNOWLEDGE_PACKET_NAME;
             return networkCore->SendPacket(packet, context->m_userConnection, true);
         }
     }
 
+    return STATUS_CODE_SUCCESS;
+}
+
+// ---------------------------------------------------------------------------
+// SetCompressionPacket
+// ---------------------------------------------------------------------------
+
+StatusCode SetCompressionPacket::Decode(Network::PacketDecoder& decoder) {
+    threshold = decoder.readVarInt();
+    return STATUS_CODE_SUCCESS;
+}
+
+StatusCode SetCompressionPacket::Encode(Network::PacketEncoder& encoder) {
+    return STATUS_CODE_SUCCESS;
+}
+
+StatusCode SetCompressionPacket::Handle(ConnectionContext* context, Network::NetworkCore* networkCore) {
     return STATUS_CODE_SUCCESS;
 }
 

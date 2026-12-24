@@ -36,13 +36,9 @@ struct StatusRequestAndResponsePacket {
     };
 
     struct Players {
-
-        Players() {
-            list.reserve(max);
-        }
         
-        int max = 0;
-        int online = 0;
+        uint32_t max = 0;
+        uint32_t online = 0;
         std::vector<SimplePlayer> list;
     };
 
@@ -80,8 +76,8 @@ struct HandshakePacket {
 
     unsigned int protocolVersion{0};
     std::string_view serverAddress{};
-    unsigned int port{0};
-    unsigned int state{0};
+    uint32_t port{0};
+    uint32_t state{0};
 
     StatusCode Decode(Network::PacketDecoder& decoder);
     StatusCode Encode(Network::PacketEncoder& encoder);
@@ -107,7 +103,7 @@ struct LoginSuccessPacket {
     static constexpr uint32_t version = 766;
     static constexpr UniversalPacketName name = UniversalPacketName::LOGIN_SUCCESS_PACKET_NAME;
     static constexpr UniversalPacketStatus status_type = UniversalPacketStatus::LOGIN;
-    static constexpr PacketDirection direction = PacketDirection::OUTBOUND;
+    static constexpr PacketDirection direction = PacketDirection::INBOUND;
 
     std::string_view m_playerName;
     UUID m_uuid;
@@ -167,6 +163,21 @@ struct LoginStartPacket {
     StatusCode Encode(Network::PacketEncoder& encoder);
     StatusCode Handle(ConnectionContext* context, Network::NetworkCore* networkCore);
 };
+
+struct SetCompressionPacket {
+    static constexpr uint32_t id = 3;
+    static constexpr uint32_t version = 766;
+    static constexpr UniversalPacketName name = UniversalPacketName::SET_COMPRESSION_PACKET_NAME;
+    static constexpr UniversalPacketStatus status_type = UniversalPacketStatus::LOGIN;
+    static constexpr PacketDirection direction = PacketDirection::OUTBOUND;
+
+    int32_t threshold;
+
+    StatusCode Decode(Network::PacketDecoder& decoder);
+    StatusCode Encode(Network::PacketEncoder& encoder);
+    StatusCode Handle(ConnectionContext* context, Network::NetworkCore* networkCore);
+};
+
 
 }
 

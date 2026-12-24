@@ -46,6 +46,10 @@ struct Connection {
 
     bool isDisconnecting{false};
 
+    bool isCompressionEnabled{false};
+
+    int32_t threshold{0};
+
     std::vector<ConnectionContext*> pendingOperations;
 
     void Reset() {

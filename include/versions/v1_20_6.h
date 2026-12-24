@@ -27,6 +27,7 @@ struct V1_20_6 {
         Packets::LoginStartPacket,
         Packets::LoginSuccessPacket,
         Packets::LoginAcknowledgementPacket,
+        Packets::SetCompressionPacket,
 
         // Configuration
         Packets::ConfigClientInformationPacket,

@@ -87,6 +87,8 @@ struct ConfigPluginMessageServerboundPacket {
     static constexpr UniversalPacketStatus status_type = UniversalPacketStatus::CONFIGURATION;
     static constexpr PacketDirection direction = PacketDirection::INBOUND;
 
+    std::string_view channel;
+    
     StatusCode Decode(Network::PacketDecoder& decoder);
     StatusCode Encode(Network::PacketEncoder& encoder);
     StatusCode Handle(ConnectionContext* context, Network::NetworkCore* networkCore);

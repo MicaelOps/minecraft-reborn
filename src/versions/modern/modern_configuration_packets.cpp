@@ -18,7 +18,7 @@ StatusCode ConfigClientInformationPacket::Handle(ConnectionContext* context, Net
 // ---- ConfigCookieRequestPacket ----
 StatusCode ConfigCookieRequestPacket::Decode(Network::PacketDecoder& decoder) {
     cookieKey = decoder.readStringView(32767);
-    std::cout << "Deconding cookie request";
+    std::cout << "Decoding cookie request";
     return STATUS_CODE_SUCCESS;
 }
 
@@ -61,6 +61,9 @@ StatusCode ConfigPluginMessageClientboundPacket::Handle(ConnectionContext* conte
 
 // ---- ConfigPluginMessageServerboundPacket ----
 StatusCode ConfigPluginMessageServerboundPacket::Decode(Network::PacketDecoder& decoder) {
+    channel = decoder.readStringView(32767);
+
+    std::cout << "channel " << channel;
     return STATUS_CODE_SUCCESS;
 }
 

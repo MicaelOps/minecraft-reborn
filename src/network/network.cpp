@@ -40,6 +40,7 @@ StatusCode NetworkCore::SendPacket(PacketEncoder& encoder, ConnectionContext* co
     io_uring_sqe_set_data(sqe, context);
 
     DEBUG_ONLY(LogMessage(LOG_TYPE_INFO,  "sent a packet size {}", encoder.GetSize()));
+    std::cout << " send with p " << context;
 
     context->m_userConnection->AddOperation(context);
     return isQueued ? STATUS_CODE_SUCCESS : io_uring_submit(m_ring) >= 0 ? STATUS_CODE_SUCCESS : STATUS_CODE_FAILURE;
@@ -110,7 +111,7 @@ void NetworkCore::NetworkWorker(int listen_fd) {
 
                 // TODO: Delete connections from worlds.
                 if (m_connections.erase(fd)) {
-                    DEBUG_ONLY(LogMessage(LOG_TYPE_INFO, "Closing connection."));
+                    DEBUG_ONLY(LogMessage(LOG_TYPE_INFO, "Closing connection. Pending operations: {}", disconnectContext->m_userConnection->pendingOperations.size()));
                     shutdown(fd, SHUT_RDWR);
 
                     for(auto& operations : disconnectContext->m_userConnection->pendingOperations) {
@@ -181,7 +182,7 @@ void NetworkCore::NetworkWorker(int listen_fd) {
         }
 
         // Checking if recv or send returned an error. 
-        else if (cqeRes < 0 || (oldTag == ContextOpIdentifier::RECEIVE_TAG && cqeRes == 0) || oldTag == ContextOpIdentifier::DISCONNECT_TAG) {
+        else if (cqeRes < 0 || (oldTag == ContextOpIdentifier::RECEIVE_TAG && cqeRes == 0) || oldTag == ContextOpIdentifier::DISCONNECT_TAG || context->m_userConnection->isDisconnecting) {
             closeConnection(context);
         }
 
@@ -189,11 +190,12 @@ void NetworkCore::NetworkWorker(int listen_fd) {
         else if (oldTag == ContextOpIdentifier::SEND_TAG) {
             context->reset();
             m_pool.returnContext(context);
+            context->m_userConnection->RemoveOperation(context);
         }
 
         else {
 
-            DEBUG_ONLY(LogMessage(LOG_TYPE_INFO, "Got a packet Size {} ", cqeRes));
+            DEBUG_ONLY(LogMessage(LOG_TYPE_INFO, "Got a packet Size {}, Pending Operations: {}", cqeRes, context->m_userConnection->pendingOperations.size()));
 
             // Print packet in hex
             DEBUG_ONLY(
@@ -216,13 +218,15 @@ void NetworkCore::NetworkWorker(int listen_fd) {
                 // No real use yet.
                 const int length = decoder.readVarInt();
 
+                DEBUG_ONLY(LogMessage(LOG_TYPE_INFO, "Packet length: {}", length));
+
                 if (STATUS_CODE_SUCCESS != m_readPacketFn(decoder, context, this, context->m_userConnection->m_expectedPacket != UniversalPacketName::NONE_PACKET_NAME))
                 {
                     context->tag = ContextOpIdentifier::DISCONNECT_TAG;
                     break;
                 }
 
-                bytesConsumed+=decoder.position();
+                bytesConsumed+=length;
                 
                 DEBUG_ONLY(LogMessage(LOG_TYPE_INFO, "Bytes consumed {}", decoder.position()));
             }
