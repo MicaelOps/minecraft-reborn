@@ -5,6 +5,7 @@
 #include "utils/statuscode.h"
 
 #include <cstdint>
+#include <string>
 
 namespace Minecraft {
 
@@ -44,7 +45,7 @@ struct ConfigCookieRequestPacket {
     static constexpr uint32_t version = CONFIGURATION_PROTOCOL_VERSION;
     static constexpr UniversalPacketName name = UniversalPacketName::COOKIE_REQUEST_PACKET_NAME;
     static constexpr UniversalPacketStatus status_type = UniversalPacketStatus::CONFIGURATION;
-    static constexpr PacketDirection direction = PacketDirection::INBOUND;
+    static constexpr PacketDirection direction = PacketDirection::OUTBOUND;
 
     std::string cookieKey;
 
@@ -59,7 +60,7 @@ struct ConfigCookieResponsePacket {
     static constexpr uint32_t version = CONFIGURATION_PROTOCOL_VERSION;
     static constexpr UniversalPacketName name = UniversalPacketName::COOKIE_RESPONSE_PACKET_NAME;
     static constexpr UniversalPacketStatus status_type = UniversalPacketStatus::CONFIGURATION;
-    static constexpr PacketDirection direction = PacketDirection::OUTBOUND;
+    static constexpr PacketDirection direction = PacketDirection::INBOUND;
 
     StatusCode Decode(Network::PacketDecoder& decoder);
     StatusCode Encode(Network::PacketEncoder& encoder);
@@ -73,6 +74,9 @@ struct ConfigPluginMessageClientboundPacket {
     static constexpr UniversalPacketName name = UniversalPacketName::PLUGIN_MESSAGE_CLIENTBOUND_PACKET_NAME;
     static constexpr UniversalPacketStatus status_type = UniversalPacketStatus::CONFIGURATION;
     static constexpr PacketDirection direction = PacketDirection::OUTBOUND;
+
+    std::string_view channel;
+    std::string_view data;
 
     StatusCode Decode(Network::PacketDecoder& decoder);
     StatusCode Encode(Network::PacketEncoder& encoder);

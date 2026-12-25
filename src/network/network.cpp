@@ -1,5 +1,6 @@
 #include "network/network.h"
 
+#include "network/network_data.h"
 #include "network/packet/universal_packet_info.h"
 #include "utils/statuscode.h"
 #include "utils/utils.h"
@@ -40,7 +41,6 @@ StatusCode NetworkCore::SendPacket(PacketEncoder& encoder, ConnectionContext* co
     io_uring_sqe_set_data(sqe, context);
 
     DEBUG_ONLY(LogMessage(LOG_TYPE_INFO,  "sent a packet size {}", encoder.GetSize()));
-    std::cout << " send with p " << context;
 
     context->m_userConnection->AddOperation(context);
     return isQueued ? STATUS_CODE_SUCCESS : io_uring_submit(m_ring) >= 0 ? STATUS_CODE_SUCCESS : STATUS_CODE_FAILURE;
@@ -78,14 +78,14 @@ void NetworkCore::NetworkWorker(int listen_fd) {
 
     m_ring = &ring;
 
-    for(;;) {
+    for (;;) {
+
         io_uring_cqe *cqe;
         io_uring_wait_cqe(&ring, &cqe);
 
         auto* context = static_cast<ConnectionContext*>(io_uring_cqe_get_data(cqe));
 
-        if (!context){
-            LogMessage(LOG_TYPE_ERROR, "A null pointer context made it through?!");
+        if (!context) {
             io_uring_cqe_seen(&ring, cqe);
             continue;
         }
@@ -105,16 +105,17 @@ void NetworkCore::NetworkWorker(int listen_fd) {
 
             const auto fd = disconnectContext->m_userConnection->m_fd;
             
-            if(!disconnectContext->m_userConnection->isDisconnecting)
-            {
+            if (!disconnectContext->m_userConnection->isDisconnecting) {
                 disconnectContext->m_userConnection->isDisconnecting = true;
 
                 // TODO: Delete connections from worlds.
                 if (m_connections.erase(fd)) {
+                    
                     DEBUG_ONLY(LogMessage(LOG_TYPE_INFO, "Closing connection. Pending operations: {}", disconnectContext->m_userConnection->pendingOperations.size()));
+                    
                     shutdown(fd, SHUT_RDWR);
 
-                    for(auto& operations : disconnectContext->m_userConnection->pendingOperations) {
+                    for(const auto& operations : disconnectContext->m_userConnection->pendingOperations) {
                         io_uring_sqe *sqe = io_uring_get_sqe(m_ring);
 
                         if(!sqe)
@@ -126,17 +127,14 @@ void NetworkCore::NetworkWorker(int listen_fd) {
                         io_uring_submit(m_ring);
                     }
                 }  
-
             }
 
-            if(0 == disconnectContext->m_userConnection->pendingOperations.size()) {
-                disconnectContext->m_userConnection->Reset();
+            if (0 == disconnectContext->m_userConnection->pendingOperations.size()) {
                 connectionsPool.returnContext(disconnectContext->m_userConnection);
                 DEBUG_ONLY(LogMessage(LOG_TYPE_INFO, "Finished closing connection."));
                 close(fd);
             }
 
-            disconnectContext->reset();
             m_pool.returnContext(disconnectContext);
         };
 
@@ -161,10 +159,10 @@ void NetworkCore::NetworkWorker(int listen_fd) {
                     SendReceive(recvCtx);
                 } else {
 
-                    if(successRecvCtx)
+                    if (successRecvCtx)
                         m_pool.returnContext(recvCtx);
 
-                    if(successUserCtx)
+                    if (successUserCtx)
                         connectionsPool.returnContext(userConnection);
 
                     close(cqeRes);
@@ -182,13 +180,12 @@ void NetworkCore::NetworkWorker(int listen_fd) {
         }
 
         // Checking if recv or send returned an error. 
-        else if (cqeRes < 0 || (oldTag == ContextOpIdentifier::RECEIVE_TAG && cqeRes == 0) || oldTag == ContextOpIdentifier::DISCONNECT_TAG || context->m_userConnection->isDisconnecting) {
+        else if (cqeRes < 0 || (oldTag == ContextOpIdentifier::RECEIVE_TAG && cqeRes == 0) || context->m_userConnection->isDisconnecting) {
             closeConnection(context);
         }
 
         // Send requests dont need to be reused. 
         else if (oldTag == ContextOpIdentifier::SEND_TAG) {
-            context->reset();
             m_pool.returnContext(context);
             context->m_userConnection->RemoveOperation(context);
         }
@@ -200,7 +197,7 @@ void NetworkCore::NetworkWorker(int listen_fd) {
             // Print packet in hex
             DEBUG_ONLY(
                 {
-                    for(size_t i = 0; i < cqeRes; i++) {
+                    for (size_t i = 0; i < cqeRes; i++) {
                         printf("%02X ", static_cast<unsigned char>(context->data[i]));
                     }
                     printf("\n");
@@ -211,29 +208,42 @@ void NetworkCore::NetworkWorker(int listen_fd) {
             // A single recv() can contain multiple packets hence we track how much we consumed.
             size_t bytesConsumed = 0;
 
-            while(bytesConsumed < cqeRes && context->tag != ContextOpIdentifier::DISCONNECT_TAG) {
+            while (bytesConsumed < cqeRes && context->tag != ContextOpIdentifier::DISCONNECT_TAG) {
 
                 PacketDecoder decoder(context->data + bytesConsumed, cqeRes);
                 
                 // No real use yet.
-                const int length = decoder.readVarInt();
+                const int32_t packetLength = decoder.readVarInt();
 
-                DEBUG_ONLY(LogMessage(LOG_TYPE_INFO, "Packet length: {}", length));
+                // Packet Length does not include the size of itself.
+                const int32_t packetLengthSize = decoder.position();
 
-                if (STATUS_CODE_SUCCESS != m_readPacketFn(decoder, context, this, context->m_userConnection->m_expectedPacket != UniversalPacketName::NONE_PACKET_NAME))
-                {
+                DEBUG_ONLY(LogMessage(LOG_TYPE_INFO, "Packet length: {}", packetLength));
+
+                if (packetLength <= 0) {
                     context->tag = ContextOpIdentifier::DISCONNECT_TAG;
                     break;
                 }
 
-                bytesConsumed+=length;
+                if(packetLength >= cqeRes) {
+                    DEBUG_ONLY(LogMessage(LOG_TYPE_WARNING, "Packet too big! need to request another read!"));
+                    context->tag = ContextOpIdentifier::DISCONNECT_TAG;
+                    break;
+                }
+
+                if (STATUS_CODE_SUCCESS != m_readPacketFn(decoder, context, this, context->m_userConnection->m_expectedPacket != UniversalPacketName::NONE_PACKET_NAME)) {
+                    context->tag = ContextOpIdentifier::DISCONNECT_TAG;
+                    break;
+                }
+
+                bytesConsumed+=(packetLength + packetLengthSize);
                 
                 DEBUG_ONLY(LogMessage(LOG_TYPE_INFO, "Bytes consumed {}", decoder.position()));
             }
 
             memset(context->data, 0, context->originalSize);
 
-            if(context->tag == ContextOpIdentifier::DISCONNECT_TAG) {
+            if (context->tag == ContextOpIdentifier::DISCONNECT_TAG) {
                 closeConnection(context);
                 continue;
             }

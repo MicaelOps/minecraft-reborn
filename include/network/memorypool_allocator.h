@@ -25,6 +25,7 @@ public:
         if(index < 0 || index >= m_buf.size())
             return false;
 
+        m_buf[index].Reset();
         m_buf[index].inUse = false;
         return true;
     }

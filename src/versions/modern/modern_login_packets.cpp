@@ -49,13 +49,13 @@ StatusCode StatusRequestAndResponsePacket::Handle(ConnectionContext* context, Ne
 
     m_response.players.list.clear();
 
-    for(auto& players: server->GetAllPlayers()) {
+    for (auto& players: server->GetAllPlayers()) {
         m_response.players.list.emplace_back(players.GetName(), "");
     }
 
     server->CallEvent(Events::SERVER_PING_EVENT_ID, m_response.description.text, m_response.favicon, m_response.players, isCancelled);
 
-    if(isCancelled) {
+    if (isCancelled) {
         context->tag = Network::ContextOpIdentifier::DISCONNECT_TAG;
         return STATUS_CODE_SUCCESS;
     }
@@ -137,6 +137,14 @@ StatusCode LoginSuccessPacket::Encode(Network::PacketEncoder& encoder) {
 }
 
 StatusCode LoginSuccessPacket::Handle(ConnectionContext* context, Network::NetworkCore* networkCore) {
+    
+    if(m_uuid != context->m_userConnection->m_uuid || m_playerName != context->m_userConnection->m_playerName) {
+        LoginDisconnectPacket packet{"Value mismatch."};
+        networkCore->SendPacket(packet, context->m_userConnection);
+        context->tag = Network::ContextOpIdentifier::DISCONNECT_TAG;
+        return STATUS_CODE_SUCCESS;
+    }
+
     DEBUG_ONLY(LogMessage(LOG_TYPE_INFO, "Client LoginSuccess."));
     return STATUS_CODE_SUCCESS;
 }
@@ -154,7 +162,7 @@ StatusCode LoginAcknowledgementPacket::Encode(Network::PacketEncoder& encoder) {
 }
 
 StatusCode LoginAcknowledgementPacket::Handle(ConnectionContext* context, Network::NetworkCore* networkCore) {
-    DEBUG_ONLY(LogMessage(LOG_TYPE_INFO, "User is logged in."));
+    DEBUG_ONLY(LogMessage(LOG_TYPE_INFO, "User is logged in. Now Configuration packets will be processed."));
     context->m_userConnection->m_status = UniversalPacketStatus::CONFIGURATION;
     return STATUS_CODE_SUCCESS;
 }
@@ -207,6 +215,9 @@ StatusCode LoginStartPacket::Handle(ConnectionContext* context, Network::Network
     }
     else {
 
+        context->m_userConnection->m_uuid = uuid;
+        context->m_userConnection->m_playerName = playerName;
+        
         if (Server::Instance()->GetSettings().onlineMode) {
             // TODO: everything.
         }

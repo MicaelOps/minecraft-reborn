@@ -4,6 +4,7 @@
 #include "network/packet/universal_packet_info.h"
 #include "utils/minecrafttypes.h"
 #include <cstring>
+#include <string>
 #include <vector>
 
 namespace Minecraft {
@@ -37,6 +38,8 @@ struct Connection {
 
     // UUID of the user.
     UUID m_uuid;
+
+    std::string m_playerName;
 
     // Client's socket file descriptor.
     int m_fd{-1};
@@ -92,7 +95,7 @@ struct ConnectionContext {
     // Memory Pool variable
     bool inUse{false};
 
-    void reset()
+    void Reset()
     {
         // TODO: Determine which member variables need to be resetted.
         memset(data, 0, originalSize);

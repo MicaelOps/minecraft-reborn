@@ -1,5 +1,9 @@
 #include "versions/modern/modern_configuration_packets.h"
 
+#include "network/network.h"
+#include "network/packet/universal_packet_info.h"
+#include "utils/utils.h"
+
 namespace Minecraft::Packets {
 
 // ---- ConfigClientInformationPacket ----
@@ -12,13 +16,15 @@ StatusCode ConfigClientInformationPacket::Encode(Network::PacketEncoder& encoder
 }
 
 StatusCode ConfigClientInformationPacket::Handle(ConnectionContext* context, Network::NetworkCore* networkCore) {
-    return STATUS_CODE_SUCCESS;
+    
+    // TODO: Actually implement the packet lol.
+    ConfigFinishConfigurationPacket packet;
+    return networkCore->SendPacket(packet, context->m_userConnection, true);
 }
 
 // ---- ConfigCookieRequestPacket ----
 StatusCode ConfigCookieRequestPacket::Decode(Network::PacketDecoder& decoder) {
     cookieKey = decoder.readStringView(32767);
-    std::cout << "Decoding cookie request";
     return STATUS_CODE_SUCCESS;
 }
 
@@ -52,6 +58,8 @@ StatusCode ConfigPluginMessageClientboundPacket::Decode(Network::PacketDecoder& 
 }
 
 StatusCode ConfigPluginMessageClientboundPacket::Encode(Network::PacketEncoder& encoder) {
+    encoder.EncodeString(channel);
+    encoder.EncodeString(data);
     return STATUS_CODE_SUCCESS;
 }
 
@@ -62,8 +70,6 @@ StatusCode ConfigPluginMessageClientboundPacket::Handle(ConnectionContext* conte
 // ---- ConfigPluginMessageServerboundPacket ----
 StatusCode ConfigPluginMessageServerboundPacket::Decode(Network::PacketDecoder& decoder) {
     channel = decoder.readStringView(32767);
-
-    std::cout << "channel " << channel;
     return STATUS_CODE_SUCCESS;
 }
 
@@ -72,6 +78,12 @@ StatusCode ConfigPluginMessageServerboundPacket::Encode(Network::PacketEncoder& 
 }
 
 StatusCode ConfigPluginMessageServerboundPacket::Handle(ConnectionContext* context, Network::NetworkCore* networkCore) {
+
+    if(channel == "minecraft:brand") {
+        ConfigPluginMessageClientboundPacket packet = {"minecraft:brand", "Cplusplus67"};
+        return networkCore->SendPacket(packet, context->m_userConnection, true);
+    }
+    std::cout << "Unknown channel " << channel;
     return STATUS_CODE_SUCCESS;
 }
 
@@ -98,6 +110,8 @@ StatusCode ConfigFinishConfigurationPacket::Encode(Network::PacketEncoder& encod
 }
 
 StatusCode ConfigFinishConfigurationPacket::Handle(ConnectionContext* context, Network::NetworkCore* networkCore) {
+    DEBUG_ONLY(LogMessage(LOG_TYPE_INFO, "Configuration finished, now play."));
+    context->m_userConnection->m_status = UniversalPacketStatus::PLAY;
     return STATUS_CODE_SUCCESS;
 }
 
